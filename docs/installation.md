@@ -26,7 +26,7 @@ docker compose exec backend python -m app.cli seed-dev
 
 Open http://localhost:8080 and choose a synthetic user. API documentation: http://localhost:8080/api/v1/docs.
 The mock integrations fill the inventory about a minute after `seed-dev`. If it stays empty, look at the history on the
-Integrations page and at `docker compose logs celery-worker celery-beat`.
+Integrations page and at `docker compose logs celery-worker celery-beat`. Findings appear up to two minutes later.
 
 End-to-end tests and code checks need Node.js 24:
 

@@ -13,11 +13,15 @@ export type Option = { value: string; label: string };
 export type Filter = { name: string; label: string; options: Option[] };
 
 /** Search, filters, sorting and paging of one list endpoint. All of it happens on the server. */
-export function useList<T>(path: string, defaultSort?: string) {
+export function useList<T>(
+  path: string,
+  defaultSort?: string,
+  initial: { desc?: boolean; filters?: Record<string, string> } = {},
+) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Record<string, string>>({});
-  const [sorting, setSorting] = useState<SortingState>(defaultSort ? [{ id: defaultSort, desc: false }] : []);
+  const [filters, setFilters] = useState<Record<string, string>>(initial.filters ?? {});
+  const [sorting, setSorting] = useState<SortingState>(defaultSort ? [{ id: defaultSort, desc: initial.desc ?? false }] : []);
   const [offset, setOffset] = useState(0);
 
   useEffect(() => {
@@ -64,18 +68,20 @@ export function useList<T>(path: string, defaultSort?: string) {
 
 type List<T> = ReturnType<typeof useList<T>>;
 
-export function ListControls<T>({ list, filters, searchLabel }: { list: List<T>; filters: Filter[]; searchLabel: string }) {
+export function ListControls<T>({ list, filters, searchLabel }: { list: List<T>; filters: Filter[]; searchLabel?: string }) {
   return (
     <div className="mb-3 flex flex-wrap gap-2">
-      <Input
-        type="search"
-        aria-label={searchLabel}
-        placeholder={searchLabel}
-        className="max-w-xs"
-        maxLength={100}
-        value={list.search}
-        onChange={(event) => list.setSearch(event.target.value)}
-      />
+      {searchLabel && (
+        <Input
+          type="search"
+          aria-label={searchLabel}
+          placeholder={searchLabel}
+          className="max-w-xs"
+          maxLength={100}
+          value={list.search}
+          onChange={(event) => list.setSearch(event.target.value)}
+        />
+      )}
       {filters.map((filter) => (
         <Select
           key={filter.name}

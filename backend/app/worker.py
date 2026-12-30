@@ -5,12 +5,14 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from celery import Celery, Task
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings
 from app.core.correlation import configure_logging
 from app.db.session import get_sessionmaker
-from app.services import identity, integrations
+from app.models.identity import Site
+from app.services import analysis, identity, integrations, risk
 
 logger = logging.getLogger("taw.worker")
 configure_logging()
@@ -37,6 +39,16 @@ app.conf.update(
             "task": "integrations.schedule_due",
             "schedule": 60,
             "options": {"expires": 60},
+        },
+        "analyze-sites": {
+            "task": "security.schedule_analysis",
+            "schedule": 120,
+            "options": {"expires": 120},
+        },
+        "expire-risk-exceptions": {
+            "task": "risk.expire_exceptions",
+            "schedule": 300,
+            "options": {"expires": 300},
         },
     },
 )
@@ -71,3 +83,27 @@ def sync_integration(self: Task, integration_id: str, scheduled: bool) -> None:
         )
         status = run.status if run else "nothing to do"
     logger.info("Integration %s: %s", integration_id, status)
+
+
+@app.task(name="security.schedule_analysis", **RETRY)
+def schedule_analysis() -> None:
+    with get_sessionmaker()() as db:
+        sites = db.scalars(select(Site.id).where(Site.status == "active")).all()
+    for site_id in sites:
+        analyze_site.apply_async(args=[str(site_id)], expires=120)
+
+
+@app.task(name="security.analyze_site", **RETRY)
+def analyze_site(site_id: str) -> None:
+    with get_sessionmaker()() as db:
+        counts = analysis.analyze_site(db, UUID(site_id), datetime.now(UTC))
+        db.commit()
+    logger.info("Analyzed site %s: %s", site_id, counts)
+
+
+@app.task(name="risk.expire_exceptions", **RETRY)
+def expire_exceptions() -> None:
+    with get_sessionmaker()() as db:
+        count = risk.expire_exceptions(db, datetime.now(UTC))
+        db.commit()
+    logger.info("Expired %d risk exceptions", count)

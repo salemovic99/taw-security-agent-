@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app import cli
 from app.api.integrations import get_sync_queue
+from app.api.policies import get_analysis_queue
 from app.db.session import get_db
 from app.main import create_app
 from app.services.sessions import SessionStore, get_session_store
@@ -76,7 +77,7 @@ def seeded(db):
 
 @pytest.fixture
 def queued():
-    """Integration ids for which the API requested a synchronization."""
+    """Ids of integrations and sites for which the API requested a job."""
     return []
 
 
@@ -93,6 +94,7 @@ def login(seeded, sessions, queued):
 
     app.dependency_overrides[get_db] = request_session
     app.dependency_overrides[get_sync_queue] = lambda: queued.append
+    app.dependency_overrides[get_analysis_queue] = lambda: queued.append
     app.dependency_overrides[get_session_store] = lambda: sessions
 
     def sign_in(role: str) -> TestClient:

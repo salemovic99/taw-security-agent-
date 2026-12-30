@@ -38,4 +38,19 @@ export const ASSET_TYPES = [
 ];
 export const ZONE_TYPES = ["corporate", "wireless", "cctv", "voice", "guest", "server", "management"];
 
+export const SEVERITIES = ["critical", "high", "medium", "low", "informational"];
+export const RISK_LEVELS = ["critical", "high", "medium", "low"];
+export const FINDING_STATUSES = [
+  "new",
+  "in_review",
+  "confirmed",
+  "remediation_planned",
+  "in_progress",
+  "awaiting_validation",
+  "resolved",
+  "false_positive",
+  "risk_accepted",
+  "reopened",
+];
+
 export const options = (values: string[]) => values.map((value) => ({ value, label: label(value) }));

@@ -52,6 +52,15 @@ when `APP_ENV=production`, which is the default, and production sign-in ignores 
 - Errors of a source are stored as short messages without the received data.
 - Exports are limited to 10,000 rows, contain only permitted sites, are recorded, and cannot contain formulas.
 
+## Findings, policies and risk
+
+- Status changes follow a fixed table. Each one is stored in a history that cannot be changed.
+- Resolving a finding needs `findings:validate`, a reason, and evidence of the same asset that is newer than the last
+  detection.
+- Nobody can approve their own policy version or risk exception, or verify their own task.
+- Policies contain data only: no scripts, commands or regular expressions.
+- Risk is calculated with a fixed formula and a stored version of the weights. No AI is involved.
+
 ## Later phases
 
 - **Live integrations:** read-only accounts, explicit approval, and an outbound network limited to the source systems.

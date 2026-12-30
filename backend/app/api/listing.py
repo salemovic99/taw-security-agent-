@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, authorize
 from app.core.errors import AppError, not_found
+from app.models.findings import SecurityFinding
 from app.models.identity import Site
+from app.services import audit
 
 EXPORT_LIMIT = 10_000
 
@@ -43,6 +45,29 @@ def load[T](
         raise not_found("The record")
     authorize(db, principal, permission, record.site_id)
     return record
+
+
+def load_with_finding[T](
+    db: Session, principal: Principal, model: type[T], record_id: UUID, permission: str | None, *, lock: bool = False
+) -> tuple[T, SecurityFinding]:
+    """A task or exception with its finding, which decides about the site.
+
+    Without a permission the caller must call authorize() itself.
+    """
+    entity: Any = model
+    query = (
+        select(entity, SecurityFinding)
+        .join(SecurityFinding, SecurityFinding.id == entity.finding_id)
+        .join(Site, Site.id == SecurityFinding.site_id)
+        .where(entity.id == record_id, Site.organization_id == principal.user.organization_id)
+    )
+    row = db.execute(query.with_for_update(of=[entity, SecurityFinding]) if lock else query).one_or_none()
+    if row is None:
+        raise not_found("The record")
+    record, finding = row
+    if permission:
+        authorize(db, principal, permission, finding.site_id)
+    return record, finding
 
 
 def check_site(db: Session, principal: Principal, site_id: UUID, permission: str) -> None:
@@ -89,6 +114,17 @@ def csv_response(filename: str, header: Sequence[str], rows: Iterable[Sequence[A
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+def audit_export(db: Session, principal: Principal, action: str, count: int) -> None:
+    audit.record(
+        db,
+        organization_id=principal.user.organization_id,
+        actor_id=principal.user.id,
+        action=action,
+        new={"rows": count},
+    )
+    db.commit()
 
 
 def export_rows(db: Session, query: Select[Any]) -> Sequence[Row[Any]]:

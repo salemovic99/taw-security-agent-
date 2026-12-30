@@ -11,6 +11,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,6 +19,7 @@ from app.domain.inventory import conflicting, is_reliable_mac, zone_for_address
 from app.domain.sanitize import content_hash, sanitize_configuration, sanitize_string
 from app.integrations.base import (
     Adapter,
+    AdvisoryData,
     AssetData,
     ComplianceData,
     ConfigurationData,
@@ -37,6 +39,7 @@ from app.models.network import (
     NetworkZone,
     SoftwareInventory,
 )
+from app.models.vulnerabilities import VulnerabilityAdvisory
 from app.services import evidence as evidence_service
 
 logger = logging.getLogger("taw.ingest")
@@ -145,6 +148,8 @@ def _store(context: _Context, item: Item, reference: str, payload: dict[str, Any
             _store_configuration(context, asset, item.configuration, configuration, evidence, item.observed_at)
     if item.event:
         _store_event(context, item, item.event, asset, evidence)
+    if item.advisory:
+        _store_advisory(context, item, item.advisory)
     return evidence
 
 
@@ -439,6 +444,35 @@ def _store_event(
         )
     )
     db.flush()
+
+
+def _store_advisory(context: _Context, item: Item, data: AdvisoryData) -> None:
+    """Advisories are public and shared by all sites. An older version never replaces a newer one."""
+    values = {
+        "title": data.title,
+        "description": data.description,
+        "vendor": data.vendor,
+        "product": data.product,
+        "affected_versions": data.affected_versions,
+        "severity": data.severity,
+        "cvss_score": data.cvss_score,
+        "reference_url": data.reference_url,
+        "remediation_summary": data.remediation,
+        "published_at": item.observed_at,
+        "updated_at": data.updated_at or item.observed_at,
+    }
+    # One statement, because integrations of two sites can deliver the same advisory at the same time.
+    statement = insert(VulnerabilityAdvisory).values(
+        source=context.integration.integration_type, advisory_identifier=item.external_id[:100], **values
+    )
+    context.db.execute(
+        statement.on_conflict_do_update(
+            index_elements=["source", "advisory_identifier"],
+            set_=values,
+            where=VulnerabilityAdvisory.updated_at.is_(None)
+            | (VulnerabilityAdvisory.updated_at <= statement.excluded.updated_at),
+        )
+    )
 
 
 # --- Topology ----------------------------------------------------------------

@@ -8,14 +8,52 @@ The specification asks for conflicts and gaps to be reported, not silently resol
 |---|---|---|---|
 | Q1 | The Master PRD was not supplied. Does it add or change anything? | Accepting Phase 1 | The development prompt is the only source |
 | Q2 | Which embedding model is approved? | Phase 4 | `knowledge_chunks.embedding` has no fixed dimensions and no vector index |
-| Q3 | Risk levels leave gaps: 84.50 is neither High (65–84) nor Critical (85–100). Proposal: Critical ≥ 85, High ≥ 65, Medium ≥ 40, otherwise Low. | Phase 3 | Nothing is calculated yet |
-| Q4 | Which finding status changes are allowed, and by which role? The specification lists statuses but no transitions. | Phase 3 | Only the status names are enforced |
+| Q3 | Risk levels leave gaps: 84.50 is neither High (65–84) nor Critical (85–100). Proposal: Critical ≥ 85, High ≥ 65, Medium ≥ 40, otherwise Low. | Accepting Phase 3 | The proposal is used, because Phase 3 was started without an objection to it |
+| Q4 | Which finding status changes are allowed, and by which role? The specification lists statuses but no transitions. | Accepting Phase 3 | The proposal in `backend/app/domain/lifecycle.py`, shown below |
 | Q5 | How long must audit logs and each evidence type be kept? | Phase 5 | Audit logs are never deleted; evidence only after its own `retention_until` |
 | Q6 | n8n is in the technology stack but not in the list of Docker services. Is there an existing n8n server? | Live n8n adapter | Not included; assumed to be external |
 | Q7 | Should guest accounts of the Entra tenant be able to sign in? | Production | Controlled in Entra by requiring user assignment |
 | Q8 | Which system should be connected first, and which version is it? | The first live adapter | Only mock data |
 | Q9 | Is 72 hours the right limit for calling a device stale? | Accepting Phase 2 | `STALE_AFTER_HOURS=72` |
 | Q10 | Which Microsoft licences are available? Intune and Defender may need separate ones for API access. | Live adapters | Only mock data |
+| Q11 | How is each risk factor derived? The specification gives weights, but not how to obtain the values. | Accepting Phase 3 | The proposal below |
+| Q12 | How long may a risk exception last? | Accepting Phase 3 | At most 365 days |
+
+## Proposal for Q4: status changes of findings
+
+| From | To | Permission |
+|---|---|---|
+| New | In review | `findings:triage` |
+| New, In review, Confirmed | False positive (with a reason) | `findings:validate` |
+| In review | Confirmed | `findings:validate` |
+| Confirmed | Remediation planned | `findings:triage`, or automatically with the first task |
+| Remediation planned | In progress | `findings:triage`, or automatically when a task starts |
+| In progress | Awaiting validation | `findings:triage`, or automatically when the last task is done |
+| Awaiting validation | In progress | `findings:triage`, or automatically when a task is sent back |
+| Awaiting validation | Resolved (with a reason and new evidence, no unfinished tasks) | `findings:validate` |
+| Resolved, False positive | Reopened (with a reason) | `findings:triage` |
+| Resolved | Reopened | Automatically, when the problem is observed again |
+| Confirmed to Awaiting validation | Risk accepted | Only by approving a risk exception |
+| Risk accepted | Reopened | Automatically, when the exception expires or is revoked |
+| Reopened | In review | `findings:triage` |
+
+By default, Security Analysts have both permissions and IT Managers have `findings:triage`. Administrators have both.
+
+## Proposal for Q11: risk factors
+
+Each factor is a number from 0 to 100. Without evidence it is unknown, never 0.
+
+| Factor | Weight | Source |
+|---|---|---|
+| Technical severity | 30 | CVSS × 10 if the advisory has it; otherwise critical 100, high 80, medium 50, low 20, informational 0 |
+| Asset criticality | 25 | The value that people enter on the asset |
+| Network exposure | 20 | Gateway or firewall 100; otherwise by zone: guest 90, wireless 70, server 60, corporate 50, voice and CCTV 40, management 30 |
+| Threat relevance | 15 | The most severe event of the asset in the last 30 days; unknown without events |
+| Missing controls | 10 | Share of failed policies among the policies with a clear result |
+
+The score is the weighted average of the known factors. If one is unknown, the score is provisional and is raised to at
+least 40 (Medium). Analysts can enter the last three factors or adjust the score, with a justification. An adjusted
+score is dropped when the calculated score changes.
 
 ## Schema: additions to the specification
 
@@ -71,5 +109,10 @@ The 46 tables and all their columns exist as specified. These things were added.
 | Technical details of a reported device cannot be edited by hand | The next synchronization would overwrite the change | Corrections are made in the source system |
 | Evidence is stored only when its content changed; fields such as "last seen" are left out | Repeated runs would store the same record again and again | The time of the last confirmation is on the asset, not in the evidence |
 | A person's decision on a connection is never overwritten | People know more than a guess from monitoring data | A rejected connection stays hidden even if it later becomes real |
-| Advisories are stored only as evidence | Matching them belongs to Phase 3 | `vulnerability_advisories` stays empty until then |
+| A policy contains one check from a fixed list, not a script or expression | Policies cannot run code | New kinds of checks need development |
+| Old or missing information gives the result "unknown" | It proves neither compliance nor a problem | Many unknown results mean that a source needs attention |
+| An advisory match is a candidate until a person confirms it | Names and versions alone can be misleading | Vulnerabilities become findings only after review |
+| Nothing resolves a finding automatically | Required by the specification | Solved problems stay open until somebody checks them |
+| Policy versions, exceptions and completed tasks need a second person | Separation of duties | Small teams must plan who approves |
+| An unchanged evaluation only gets a new time | Results every two minutes would fill the database | The history shows changes, not every run |
 | Mock adapters are refused in production | Synthetic data must not mix with the real inventory | Production has no integrations until live adapters exist |

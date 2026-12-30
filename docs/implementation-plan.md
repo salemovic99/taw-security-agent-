@@ -16,6 +16,8 @@ The owner asked to start Phase 2 before these points were checked. They remain o
 
 ## Phase 2: Infrastructure management (written, not yet verified)
 
+The owner asked to start Phase 3 before these points were checked. They remain open.
+
 Organizations, sites, zones, assets, topology, evidence storage and mock adapters.
 
 - [ ] Inventory and zones can be searched, filtered, sorted and exported, limited to permitted sites.
@@ -25,7 +27,7 @@ Organizations, sites, zones, assets, topology, evidence storage and mock adapter
 - [ ] Secrets in imported configurations never reach the database.
 - [ ] Every adapter has mock data, health status, retry limits and stale-data detection. None can write.
 
-## Phase 3: Security intelligence
+## Phase 3: Security intelligence (written, not yet verified)
 
 Policies, evaluations, vulnerabilities, findings, risk scoring and remediation.
 

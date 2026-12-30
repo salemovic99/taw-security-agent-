@@ -1,20 +1,28 @@
 "use client";
 
 import {
+  Bug,
   Building2,
   ChevronRight,
+  ClipboardCheck,
+  FileClock,
+  Gauge,
   KeyRound,
   LogOut,
   Monitor,
+  MonitorCheck,
   Moon,
   Network,
   PanelLeft,
   Plug,
+  ScrollText,
+  ShieldAlert,
   ShieldCheck,
   Sun,
   UserRound,
   Users,
   Waypoints,
+  Wrench,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -31,6 +39,14 @@ const NAVIGATION = [
   { href: "/assets", label: "Asset inventory", icon: Monitor, permission: "assets:read" },
   { href: "/topology", label: "Network topology", icon: Waypoints, permission: "topology:read" },
   { href: "/zones", label: "Network zones", icon: Network, permission: "network_zones:read" },
+  { href: "/findings", label: "Security findings", icon: ShieldAlert, permission: "findings:read" },
+  { href: "/vulnerabilities", label: "Vulnerabilities", icon: Bug, permission: "vulnerabilities:read" },
+  { href: "/compliance", label: "Endpoint compliance", icon: MonitorCheck, permission: "compliance:read" },
+  { href: "/policies", label: "Security policies", icon: ScrollText, permission: "policies:read" },
+  { href: "/evaluations", label: "Security evaluations", icon: ClipboardCheck, permission: "evaluations:read" },
+  { href: "/risk", label: "Risk management", icon: Gauge, permission: "risk:read" },
+  { href: "/exceptions", label: "Risk exceptions", icon: FileClock, permission: "risk_exceptions:read" },
+  { href: "/remediation", label: "Remediation tasks", icon: Wrench, permission: "remediation:read" },
   { href: "/integrations", label: "Integrations", icon: Plug, permission: "integrations:read" },
   { href: "/sites", label: "Sites", icon: Building2, permission: "sites:read" },
   { href: "/users", label: "Users", icon: Users, permission: "users:read" },

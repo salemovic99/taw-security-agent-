@@ -37,7 +37,7 @@ from app.api.inventory_schemas import (
     ZoneOut,
     ZoneUpdate,
 )
-from app.api.listing import Paging, check_site, csv_response, export_rows, fetch_page, in_scope, load
+from app.api.listing import Paging, audit_export, check_site, csv_response, export_rows, fetch_page, in_scope, load
 from app.api.schemas import Page
 from app.core.config import Settings
 from app.core.errors import not_found
@@ -53,7 +53,7 @@ from app.models.network import (
     NetworkZone,
     SoftwareInventory,
 )
-from app.services import audit, inventory
+from app.services import inventory
 from app.services import evidence as evidence_service
 
 router = APIRouter()
@@ -174,7 +174,7 @@ def list_zones(
 def export_zones(query: ZoneQuery, principal: ReadZones, db: Db) -> Response:
     with_site = query.join(Site, Site.id == NetworkZone.site_id).add_columns(Site.name)
     rows = export_rows(db, with_site.order_by(Site.name, NetworkZone.name))
-    _audit_export(db, principal, "network_zone.exported", len(rows))
+    audit_export(db, principal, "network_zone.exported", len(rows))
     return csv_response(
         "network-zones.csv",
         ["Site", "Name", "Type", "VLAN", "Subnet", "Gateway", "Trust level", "Status", "Purpose"],
@@ -183,17 +183,6 @@ def export_zones(query: ZoneQuery, principal: ReadZones, db: Db) -> Response:
             for z, site in rows
         ],
     )
-
-
-def _audit_export(db: Db, principal: Principal, action: str, count: int) -> None:
-    audit.record(
-        db,
-        organization_id=principal.user.organization_id,
-        actor_id=principal.user.id,
-        action=action,
-        new={"rows": count},
-    )
-    db.commit()
 
 
 @router.post("/network-zones", status_code=201, tags=["network zones"])
@@ -288,7 +277,7 @@ def list_assets(
 def export_assets(query: AssetQuery, principal: ReadAssets, db: Db, settings: Config) -> Response:
     ordered = query.join(Site, Site.id == Asset.site_id).add_columns(Site.name).order_by(Site.name, Asset.display_name)
     rows = export_rows(db, ordered)
-    _audit_export(db, principal, "asset.exported", len(rows))
+    audit_export(db, principal, "asset.exported", len(rows))
     columns = (
         "display_name",
         "asset_type",
@@ -401,16 +390,52 @@ def list_compliance(
     settings: Config,
     paging: Pages,
     asset_id: UUID | None = None,
+    site_id: UUID | None = None,
+    compliance_status: Annotated[str | None, Query(max_length=30)] = None,
+    q: Search = None,
 ) -> Page[ComplianceOut]:
-    rows, total = _asset_details(
-        db, principal, "compliance:read", AssetCompliance, asset_id, AssetCompliance.observed_at, paging
+    """The latest report of each source for each asset. With asset_id, the whole history of that asset."""
+    query = (
+        select(AssetCompliance, Asset.display_name, Asset.site_id, Integration.name)
+        .join(Asset, Asset.id == AssetCompliance.asset_id)
+        .join(Integration, Integration.id == AssetCompliance.integration_id)
+        .where(in_scope(principal, "compliance:read", Asset.site_id))
     )
+    if asset_id:
+        query = query.where(AssetCompliance.asset_id == asset_id).order_by(
+            AssetCompliance.observed_at.desc().nulls_last(), AssetCompliance.id
+        )
+    else:
+        latest = (
+            select(AssetCompliance.id)
+            .distinct(AssetCompliance.asset_id, AssetCompliance.integration_id)
+            .order_by(
+                AssetCompliance.asset_id,
+                AssetCompliance.integration_id,
+                AssetCompliance.observed_at.desc().nulls_last(),
+            )
+        )
+        query = query.where(
+            AssetCompliance.id.in_(latest), Asset.lifecycle_status.is_distinct_from("retired")
+        ).order_by(Asset.display_name, Integration.name, AssetCompliance.id)
+    if site_id:
+        query = query.where(Asset.site_id == site_id)
+    if compliance_status:
+        query = query.where(AssetCompliance.compliance_status == compliance_status)
+    if q:
+        query = query.where(Asset.display_name.icontains(q, autoescape=True))
+    rows, total = fetch_page(db, query, paging)
     now = datetime.now(UTC)
     items = [
-        ComplianceOut.model_validate(r).model_copy(
-            update={"freshness": freshness(r.observed_at, now, _stale_after(settings))}
+        ComplianceOut.model_validate(record).model_copy(
+            update={
+                "asset_name": asset_name,
+                "site_id": asset_site,
+                "source_name": source,
+                "freshness": freshness(record.observed_at, now, _stale_after(settings)),
+            }
         )
-        for r in rows
+        for record, asset_name, asset_site, source in rows
     ]
     return _page(items, total, paging)
 

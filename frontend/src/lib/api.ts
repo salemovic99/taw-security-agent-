@@ -142,6 +142,160 @@ export type Run = {
   completed_at: string | null;
 };
 
+export type Finding = {
+  id: string;
+  site_id: string;
+  asset_id: string | null;
+  asset_name: string | null;
+  finding_code: string;
+  title: string;
+  category: string | null;
+  severity: string;
+  confidence: string | null;
+  status: string;
+  owner_id: string | null;
+  occurrence_count: number;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  due_at: string | null;
+  resolved_at: string | null;
+  risk_score: number | null;
+  risk_level: string | null;
+  risk_is_provisional: boolean | null;
+};
+export type FindingDetail = Finding & {
+  description: string | null;
+  owner_name: string | null;
+  allowed_changes: string[];
+  evidence: {
+    evidence_id: string;
+    evidence_type: string | null;
+    relationship_type: string | null;
+    observed_at: string | null;
+  }[];
+  history: {
+    id: string;
+    previous_status: string | null;
+    new_status: string | null;
+    action: string | null;
+    reason: string | null;
+    changed_at: string;
+    actor_name: string | null;
+  }[];
+  comments: { id: string; comment: string; created_at: string; author_name: string | null }[];
+};
+export type Assessment = {
+  id: string;
+  technical_severity: number | null;
+  asset_criticality: number | null;
+  network_exposure: number | null;
+  threat_relevance: number | null;
+  missing_controls: number | null;
+  calculated_score: number | null;
+  adjusted_score: number | null;
+  confidence: string | null;
+  evidence_coverage: number | null;
+  risk_level: string | null;
+  is_provisional: boolean;
+  justification: string | null;
+  assessed_at: string;
+};
+export type RiskException = {
+  id: string;
+  finding_id: string;
+  finding_code: string;
+  finding_title: string;
+  site_id: string;
+  requested_by: string;
+  requested_by_name: string | null;
+  justification: string;
+  compensating_controls: string | null;
+  status: string;
+  expires_at: string;
+};
+export type Person = { id: string; display_name: string | null; email: string };
+export type Task = {
+  id: string;
+  finding_id: string;
+  finding_code: string;
+  finding_title: string;
+  site_id: string;
+  task_code: string;
+  title: string;
+  description: string | null;
+  recommended_action: string | null;
+  assigned_to: string | null;
+  assigned_name: string | null;
+  priority: string | null;
+  status: string | null;
+  change_ticket_reference: string | null;
+  due_at: string | null;
+  allowed_changes: string[];
+};
+export type Policy = {
+  id: string;
+  site_id: string | null;
+  code: string;
+  name: string;
+  category: string | null;
+  description: string | null;
+  status: string | null;
+};
+export type PolicyVersion = {
+  id: string;
+  version: number;
+  expected_state: Record<string, unknown>;
+  applicability: { asset_types?: string[]; zone_types?: string[] } | null;
+  default_severity: string | null;
+  change_summary: string | null;
+  status: string | null;
+  created_by: string | null;
+  published_at: string | null;
+};
+export type Evaluation = {
+  id: string;
+  site_id: string;
+  asset_id: string;
+  asset_name: string;
+  policy_name: string;
+  policy_version: number;
+  result: string;
+  evaluation_message: string | null;
+  evaluated_at: string;
+};
+export type Match = {
+  id: string;
+  site_id: string;
+  asset_id: string;
+  asset_name: string;
+  match_status: string;
+  confidence: string | null;
+  matching_reason: string | null;
+  last_observed_at: string | null;
+  advisory: {
+    advisory_identifier: string;
+    title: string | null;
+    severity: string | null;
+    cvss_score: number | null;
+    reference_url: string | null;
+    remediation_summary: string | null;
+  };
+};
+export type Compliance = {
+  id: string;
+  asset_id: string;
+  asset_name: string;
+  site_id: string;
+  source_name: string;
+  compliance_status: string;
+  protection_status: string | null;
+  firewall_status: string | null;
+  encryption_status: string | null;
+  update_status: string | null;
+  observed_at: string | null;
+  freshness: Freshness;
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

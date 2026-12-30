@@ -13,6 +13,19 @@ export function FreshnessBadge({ value, since }: { value: Freshness; since: stri
   );
 }
 
+/** Used for severities and risk levels. */
+export function LevelBadge({ value, provisional }: { value: string | null; provisional?: boolean | null }) {
+  const tone = value === "critical" || value === "high" ? "off" : "neutral";
+  return (
+    <span title={provisional ? "Provisional: some evidence is missing" : undefined}>
+      <Badge tone={tone}>
+        {value ? label(value) : "Not rated"}
+        {provisional && value && " (provisional)"}
+      </Badge>
+    </span>
+  );
+}
+
 export function HealthBadge({ value }: { value: Integration["health"] }) {
   const tone = value === "healthy" ? "good" : value === "failing" || value === "stale" ? "off" : "neutral";
   return <Badge tone={tone}>{value === "pending" ? "Not synchronized yet" : label(value)}</Badge>;

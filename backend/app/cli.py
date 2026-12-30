@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -17,6 +18,7 @@ from app.integrations.registry import ADAPTERS
 from app.models.identity import Organization, Role, RoleAssignment, Site, User
 from app.models.integrations import Integration
 from app.models.network import NetworkZone
+from app.models.policies import PolicyVersion, SecurityPolicy
 from app.services import audit, identity
 
 
@@ -90,6 +92,7 @@ def seed_dev(db: Session) -> None:
             wide = DEFAULT_ROLES[code].organization_wide
             db.add(RoleAssignment(user_id=user.id, role_id=role.id, site_id=None if wide else hq.id))
     _seed_network(db, hq)
+    _seed_policies(db, organization)
 
 
 def _seed_network(db: Session, site: Site) -> None:
@@ -128,6 +131,66 @@ def _seed_network(db: Session, site: Site) -> None:
                     is_enabled=True,
                 )
             )
+    db.flush()
+
+
+def _seed_policies(db: Session, organization: Organization) -> None:
+    """Example policies, published without the approval that real ones need."""
+    if db.scalar(select(SecurityPolicy.id).where(SecurityPolicy.organization_id == organization.id).limit(1)):
+        return
+    computers = {"asset_types": ["laptop", "desktop"]}
+    examples = [
+        (
+            "ENDPOINT-ENCRYPTION",
+            "Computers must be encrypted",
+            "endpoint",
+            "high",
+            {"check": "compliance", "field": "encryption_status", "allowed": ["enabled"]},
+            computers,
+        ),
+        (
+            "ENDPOINT-PROTECTION",
+            "Malware protection must be active",
+            "endpoint",
+            "critical",
+            {"check": "compliance", "field": "protection_status", "allowed": ["active"]},
+            computers,
+        ),
+        (
+            "NETWORK-NO-TELNET",
+            "Telnet must be disabled on switches",
+            "network",
+            "high",
+            {"check": "configuration", "must_contain": [], "must_not_contain": ["service telnet"]},
+            {"asset_types": ["switch"]},
+        ),
+        (
+            "SOFTWARE-DEMO-BROWSER",
+            "Demo Browser must be version 130.0 or newer",
+            "software",
+            "medium",
+            {"check": "software", "product": "Demo Browser", "minimum_version": "130.0"},
+            computers,
+        ),
+    ]
+    for code, name, category, severity, rule, scope in examples:
+        policy = SecurityPolicy(
+            organization_id=organization.id, code=code, name=name, category=category, status="active"
+        )
+        db.add(policy)
+        db.flush()
+        db.add(
+            PolicyVersion(
+                policy_id=policy.id,
+                version=1,
+                expected_state=rule,
+                applicability=scope,
+                default_severity=severity,
+                change_summary="Synthetic example",
+                status="published",
+                published_at=datetime.now(UTC),
+            )
+        )
     db.flush()
 
 

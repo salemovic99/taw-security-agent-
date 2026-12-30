@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import auth, health, identity, integrations, inventory
+from app.api import auth, findings, health, identity, integrations, inventory, policies
 from app.core.config import get_settings
 from app.core.correlation import CorrelationMiddleware, configure_logging
 from app.core.errors import install_error_handlers
@@ -30,6 +30,8 @@ def create_app() -> FastAPI:
     app.include_router(identity.router, prefix=API_PREFIX)
     app.include_router(inventory.router, prefix=API_PREFIX)
     app.include_router(integrations.router, prefix=API_PREFIX)
+    app.include_router(policies.router, prefix=API_PREFIX)
+    app.include_router(findings.router, prefix=API_PREFIX)
     if settings.auth_mode == "dev":
         app.include_router(auth.dev_router, prefix=API_PREFIX)
     return app

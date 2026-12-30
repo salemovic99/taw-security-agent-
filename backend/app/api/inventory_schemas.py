@@ -224,6 +224,9 @@ class ComplianceOut(Out):
     encryption_status: str | None
     update_status: str | None
     observed_at: datetime | None
+    asset_name: str = ""
+    site_id: UUID | None = None
+    source_name: str = ""
     freshness: Freshness = "unknown"
 
 

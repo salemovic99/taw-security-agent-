@@ -35,12 +35,14 @@ type Props = {
   /** Present when editing. Only changed fields are sent. */
   record?: Values;
   path: string;
+  /** Sent along when creating, but not shown. */
+  hidden?: Record<string, string>;
   onSaved: () => void;
   onClose: () => void;
 };
 
 /** Creates a record with POST, or changes one with PATCH. */
-export function RecordForm({ title, fields, record, path, onSaved, onClose }: Props) {
+export function RecordForm({ title, fields, record, path, hidden, onSaved, onClose }: Props) {
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +59,7 @@ export function RecordForm({ title, fields, record, path, onSaved, onClose }: Pr
     setBusy(true);
     setError(null);
     try {
-      await api(path, record ? "PATCH" : "POST", body);
+      await api(path, record ? "PATCH" : "POST", { ...hidden, ...body });
       onSaved();
       onClose();
     } catch (reason) {

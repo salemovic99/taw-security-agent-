@@ -10,6 +10,7 @@ from typing import Any
 
 from app.integrations.base import (
     Adapter,
+    AdvisoryData,
     AssetData,
     ComplianceData,
     ConfigurationData,
@@ -389,11 +390,43 @@ class AdvisoryMock(MockAdapter):
                 "id": "DEMO-2026-0001",
                 "published": "2026-01-15T00:00:00Z",
                 "title": "Synthetic advisory for Demo Browser before 130.0",
+                "vendor": "Demo Vendor",
                 "product": "Demo Browser",
+                "affected": [{"before": "130.0"}],
                 "severity": "high",
-            }
+                "cvss": "8.1",
+                "url": "https://advisories.example/DEMO-2026-0001",
+                "fix": "Install Demo Browser 130.0 or newer.",
+            },
+            {
+                "id": "DEMO-2026-0002",
+                "published": "2026-02-10T00:00:00Z",
+                "title": "Synthetic advisory for Demo Switch 16 firmware before 6.5",
+                "vendor": "Ubiquiti",
+                "product": "Demo Switch 16",
+                "affected": [{"from": "6.0", "before": "6.5"}],
+                "severity": "medium",
+                "cvss": "5.3",
+                "url": "https://advisories.example/DEMO-2026-0002",
+                "fix": "Install firmware 6.5 or newer.",
+            },
         ]
 
     def normalize(self, raw: dict[str, Any]) -> Item:
-        # Kept as evidence. Matching advisories to assets is part of Phase 3.
-        return Item(external_id=raw["id"], evidence_type="advisory", observed_at=_time(raw["published"]))
+        published = _time(raw["published"])
+        return Item(
+            external_id=raw["id"],
+            evidence_type="advisory",
+            observed_at=published,
+            advisory=AdvisoryData(
+                title=raw["title"],
+                vendor=raw.get("vendor"),
+                product=raw.get("product"),
+                affected_versions=raw.get("affected", []),
+                severity=raw.get("severity"),
+                cvss_score=raw.get("cvss"),
+                reference_url=raw.get("url"),
+                remediation=raw.get("fix"),
+                updated_at=published,
+            ),
+        )

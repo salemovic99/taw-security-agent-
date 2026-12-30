@@ -5,6 +5,7 @@ method that could change the source system.
 """
 
 from datetime import datetime
+from decimal import Decimal
 from ipaddress import ip_address
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -114,6 +115,20 @@ class ConfigurationData(Normalized):
     text: Annotated[str, Field(max_length=1_000_000)]
 
 
+class AdvisoryData(Normalized):
+    title: Text255
+    description: Annotated[str, Field(max_length=10_000)] | None = None
+    vendor: Text150 | None = None
+    product: Text150 | None = None
+    # Each range has "exact", or "from" (included) and "before" (excluded).
+    affected_versions: Annotated[list[dict[Literal["exact", "from", "before"], Text50]], Field(max_length=100)] = []
+    severity: Severity | None = None
+    cvss_score: Annotated[Decimal, Field(ge=0, le=10, decimal_places=1)] | None = None
+    reference_url: Annotated[str, StringConstraints(pattern=r"^https://", max_length=2000)] | None = None
+    remediation: Annotated[str, Field(max_length=10_000)] | None = None
+    updated_at: AwareDatetime | None = None
+
+
 class Item(Normalized):
     """One source record, translated. It becomes one piece of evidence."""
 
@@ -124,6 +139,7 @@ class Item(Normalized):
     links: list[LinkData] = []
     event: EventData | None = None
     configuration: ConfigurationData | None = None
+    advisory: AdvisoryData | None = None
 
 
 class Adapter:

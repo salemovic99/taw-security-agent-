@@ -115,6 +115,42 @@ Lists contain only records of sites for which the user has the permission. `GET`
 To add a live adapter, implement `check`, `fetch` and `normalize` from `app/integrations/base.py` and register it. The
 interface has no method that changes the source.
 
+## API in Phase 3
+
+`GET` needs the `:read` permission. Policies for the whole organization can be changed only with an organization-wide
+role.
+
+| Path | Methods | Permission for changes |
+|---|---|---|
+| `/security-policies`, `/security-policies/{id}` | GET list, POST; PATCH one | `policies:manage` |
+| `/security-policies/{id}/versions` | POST | `policies:manage` |
+| `/security-policies/{id}/retire`, `/policy-versions/{id}/publish`, `/policy-versions/{id}/reject` | POST | `policies:approve` |
+| `/policy-versions?policy_id=` | GET (`policies:read`) | |
+| `/security-evaluations`, `/security-evaluations/run` | GET; POST | `evaluations:run` |
+| `/vulnerability-advisories` | GET (`vulnerabilities:read`) | |
+| `/vulnerability-matches`, `/vulnerability-matches/{id}` | GET list; PATCH one | `vulnerabilities:review` |
+| `/findings`, `/findings/{id}`, `/findings/export.csv` | GET; PATCH one | `findings:triage` |
+| `/findings/{id}/status` | POST | Depends on the change, see `decisions.md` |
+| `/findings/{id}/comments` | POST | `findings:comment` |
+| `/risk-scoring` | GET (`risk:read`) | |
+| `/risk-assessments` | GET with `finding_id`, POST | `risk:assess` |
+| `/risk-exceptions`, `/risk-exceptions/{id}/decision` | GET list, POST; POST | `risk_exceptions:request`; `risk_exceptions:approve` |
+| `/remediation-tasks`, `/remediation-tasks/{id}` | GET list, POST; PATCH one | `remediation:manage` |
+| `/remediation-tasks/{id}/status` | POST | `remediation:work` (assigned person), `:manage` or `:verify` |
+| `/remediation-assignees?site_id=` | GET (`remediation:manage`) | |
+
+## Security analysis
+
+Every two minutes, and on request, one job for each active site takes the same lock as synchronization and then:
+
+1. compares advisories with installed software and device firmware;
+2. evaluates every published policy for every asset, and turns failures into findings;
+3. calculates the risk of all open findings.
+
+A finding is identified by its asset and policy, or by its asset, advisory and product. A repeated detection therefore
+updates the same finding. The counter rises only when the source has observed the problem again. Another job ends
+expired risk exceptions every five minutes.
+
 ## Frontend
 
 Pages are client components that read the API. `SessionProvider` loads `/auth/me` once and sends users without a
