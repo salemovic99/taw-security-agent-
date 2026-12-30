@@ -140,6 +140,7 @@ Do not use `alembic downgrade` in production: it deletes data.
 | Sign | Likely cause |
 |---|---|
 | `migrate` fails with "password authentication failed" | The secrets changed after the database was created. Change the password in PostgreSQL too. |
+| `backend` is unhealthy and `docker compose logs postgres` says `Role "taw_app" does not exist` | The database setup was interrupted. In a new installation without data, run `docker compose down -v` (this deletes the database) and start again. |
 | `backend` stops at start | `docker compose logs backend` names the missing setting |
 | "The sign-in failed" | `docker compose logs backend`: the message has the Entra error code (AADSTS number) |
 | Microsoft reports a redirect URI mismatch | `PUBLIC_URL` and the registered URI differ |
