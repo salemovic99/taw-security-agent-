@@ -1,0 +1,205 @@
+# Shared by all environments. Combine with compose.dev.yaml or compose.prod.yaml (see .env.example).
+name: taw-guardian
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+x-backend-environment: &backend-environment
+  APP_ENV: production
+  AUTH_MODE: entra
+  PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+  ORGANIZATION_CODE: ${ORGANIZATION_CODE:-TAWABEL}
+  ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+  ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+  SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
+  SESSION_ABSOLUTE_HOURS: ${SESSION_ABSOLUTE_HOURS:-8}
+
+x-backend-image: &backend-image
+  image: taw-guardian/backend:${TAW_VERSION:-local}
+  build:
+    context: ./backend
+    target: runtime
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: taw_guardian
+      POSTGRES_USER: taw_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner_password
+    secrets: [db_owner_password, db_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    healthcheck:
+      # Over TCP: the temporary server used during initialization only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "taw_owner", "-d", "taw_guardian"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    user: redis
+    # The password goes through a file so that it does not appear in the process list.
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        printf 'requirepass %s\nappendonly yes\nmaxmemory-policy noeviction\ndir /data\n' \
+          "$$(cat /run/secrets/redis_password)" > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+    secrets: [redis_password]
+    volumes: [redis-data:/data]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    <<: *hardening
+
+  # Runs once per start with the owner account, then exits. No other service has that password.
+  migrate:
+    <<: [*backend-image, *hardening]
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *backend-environment
+      DB_USER: taw_owner
+    secrets:
+      - source: db_owner_password
+        target: db_password
+      - redis_password
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  backend:
+    <<: [*backend-image, *hardening]
+    environment: *backend-environment
+    secrets: [db_password, redis_password, entra_client_secret]
+    networks: [edge, data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=4)"
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 20s
+
+  celery-worker:
+    <<: [*backend-image, *hardening]
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=INFO", "--concurrency=2"]
+    environment: *backend-environment
+    secrets: [db_password, redis_password]
+    networks: [data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME --timeout 10"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+  # Exactly one instance: a second one would schedule every job twice.
+  celery-beat:
+    <<: [*backend-image, *hardening]
+    command: ["celery", "-A", "app.worker", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    environment: *backend-environment
+    secrets: [db_password, redis_password]
+    networks: [data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # Beat rewrites its schedule file every few minutes while it is working.
+      test: ["CMD-SHELL", 'test -n "$$(find /tmp -name "celerybeat-schedule*" -mmin -15)"']
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  frontend:
+    image: taw-guardian/frontend:${TAW_VERSION:-local}
+    build:
+      context: ./frontend
+      target: runtime
+    networks: [edge]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    <<: *hardening
+    tmpfs: [/tmp, /app/.next/cache]
+
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    volumes:
+      - ./infra/nginx/routes.inc:/etc/nginx/snippets/routes.inc:ro
+    networks: [edge]
+    depends_on:
+      backend: { condition: service_healthy }
+      frontend: { condition: service_healthy }
+    <<: *hardening
+
+  # Not used before Phase 4. Start it with: docker compose --profile ai up -d
+  # It has no internet access; docs/installation.md explains how to load a model.
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.12.6}
+    profiles: [ai]
+    volumes: [ollama-data:/root/.ollama]
+    networks: [ai]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+networks:
+  edge:
+  data:
+    internal: true
+  ai:
+    internal: true
+
+volumes:
+  postgres-data:
+  redis-data:
+  ollama-data:
+
+secrets:
+  db_owner_password:
+    file: ./secrets/db_owner_password
+  db_password:
+    file: ./secrets/db_password
+  redis_password:
+    file: ./secrets/redis_password
+  entra_client_secret:
+    file: ./secrets/entra_client_secret

@@ -1,0 +1,26 @@
+# Backend tests with a throwaway database. Independent of the other Compose files:
+#   docker compose -f compose.test.yaml run --rm --build backend-tests
+#   docker compose -f compose.test.yaml down
+name: taw-guardian-test
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: taw_test
+      POSTGRES_USER: taw_test
+      POSTGRES_PASSWORD: throwaway-test-only
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "taw_test", "-d", "taw_test"]
+      interval: 2s
+      retries: 30
+
+  backend-tests:
+    build:
+      context: ./backend
+      target: test
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://taw_test:throwaway-test-only@postgres:5432/taw_test
+    depends_on:
+      postgres: { condition: service_healthy }

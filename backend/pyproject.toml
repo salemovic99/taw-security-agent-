@@ -1,0 +1,46 @@
+[project]
+name = "taw-guardian-backend"
+version = "0.1.0"
+description = "TAW Guardian AI backend"
+requires-python = ">=3.13"
+# Bounded ranges: the first build picks up current security patches.
+# Freeze the result as described in docs/installation.md before production use.
+dependencies = [
+  "fastapi>=0.115.12,<1",
+  "uvicorn[standard]>=0.34,<1",
+  "sqlalchemy>=2.0.41,<2.1",
+  "alembic>=1.16,<2",
+  "psycopg[binary]>=3.2.9,<4",
+  "pgvector>=0.4.1,<0.5",
+  "pydantic>=2.11,<3",
+  "pydantic-settings>=2.9,<3",
+  "pyjwt[crypto]>=2.10.1,<3",
+  "httpx>=0.28.1,<1",
+  "celery[redis]>=5.5.2,<6",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.3,<9", "fakeredis>=2.26,<3", "ruff>=0.11,<1"]
+
+[build-system]
+requires = ["setuptools>=78"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs PostgreSQL through TEST_DATABASE_URL"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["B008"] # FastAPI declares dependencies in argument defaults
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"migrations/versions/*" = ["E501", "S608"] # SQL is built from constants only

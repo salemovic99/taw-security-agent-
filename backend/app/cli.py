@@ -1,0 +1,133 @@
+"""Operator commands: python -m app.cli <command>"""
+
+import argparse
+import json
+import sys
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import DEV_ISSUER
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.db.session import get_sessionmaker
+from app.domain.permissions import ADMINISTRATOR, DEFAULT_ROLES
+from app.models.identity import Organization, Role, RoleAssignment, Site, User
+from app.services import audit, identity
+
+
+def init_org(db: Session, name: str, site_code: str, site_name: str) -> Organization:
+    """Create the organization, its first site and the built-in roles. Safe to repeat."""
+    code = get_settings().organization_code
+    organization = db.scalar(select(Organization).where(Organization.code == code))
+    if organization is None:
+        organization = Organization(code=code, name=name)
+        db.add(organization)
+        db.flush()
+        audit.record(
+            db,
+            organization_id=organization.id,
+            action="organization.created",
+            resource_type="organization",
+            resource_id=organization.id,
+        )
+    site = db.scalar(select(Site).where(Site.organization_id == organization.id, Site.code == site_code))
+    if site is None:
+        db.add(Site(organization_id=organization.id, code=site_code, name=site_name, site_type="headquarters"))
+    identity.sync_reference_data(db, organization)
+    return organization
+
+
+def grant_admin(db: Session, user_id: UUID) -> None:
+    """Create the first administrator. After that, administrators use the application."""
+    organization = identity.get_organization(db, get_settings().organization_code)
+    role = db.scalar(select(Role).where(Role.organization_id == organization.id, Role.code == ADMINISTRATOR))
+    if role is None:
+        raise AppError(503, "not_initialized", "Run the init-org command first.")
+    identity.grant_role(
+        db, organization.id, actor_id=None, user_id=user_id, role_id=role.id, site_id=None
+    )
+
+
+def seed_dev(db: Session) -> None:
+    """Synthetic users, one per built-in role plus one without access."""
+    settings = get_settings()
+    if settings.app_env == "production" or settings.auth_mode != "dev":
+        raise AppError(409, "not_development", "Synthetic data is only available with AUTH_MODE=dev.")
+    organization = init_org(db, "Tawabel (synthetic)", "HQ", "Headquarters (synthetic)")
+    db.flush()
+    hq = db.scalars(select(Site).where(Site.organization_id == organization.id, Site.code == "HQ")).one()
+    if not db.scalar(select(Site.id).where(Site.organization_id == organization.id, Site.code == "BR01")):
+        db.add(
+            Site(
+                organization_id=organization.id,
+                code="BR01",
+                name="Branch 01 (synthetic)",
+                site_type="restaurant",
+            )
+        )
+    roles = {r.code: r for r in db.scalars(select(Role).where(Role.organization_id == organization.id))}
+
+    people = {code: definition.name for code, definition in DEFAULT_ROLES.items()} | {"no_access": "No Access"}
+    for code, name in people.items():
+        email = f"{code.replace('_', '.')}@example.test"
+        if db.scalar(select(User.id).where(User.identity_issuer == DEV_ISSUER, User.identity_subject == code)):
+            continue
+        user = User(
+            organization_id=organization.id,
+            identity_issuer=DEV_ISSUER,
+            identity_subject=code,
+            email=email,
+            display_name=f"Demo {name}",
+        )
+        db.add(user)
+        db.flush()
+        if role := roles.get(code):
+            wide = DEFAULT_ROLES[code].organization_wide
+            db.add(RoleAssignment(user_id=user.id, role_id=role.id, site_id=None if wide else hq.id))
+
+
+def export_openapi() -> None:
+    from app.main import create_app
+
+    json.dump(create_app().openapi(), sys.stdout, indent=2)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init-org", help="create the organization, first site and built-in roles")
+    init.add_argument("--name", required=True)
+    init.add_argument("--site-code", required=True)
+    init.add_argument("--site-name", required=True)
+    commands.add_parser("sync-roles", help="update permissions and built-in roles after an upgrade")
+    admin = commands.add_parser("grant-admin", help="make a user who has already signed in an administrator")
+    admin.add_argument("--user-id", required=True, type=UUID)
+    commands.add_parser("seed-dev", help="add synthetic users (development only)")
+    commands.add_parser("export-openapi", help="print the OpenAPI schema")
+    args = parser.parse_args()
+
+    if args.command == "export-openapi":
+        export_openapi()
+        return
+    with get_sessionmaker()() as db:
+        try:
+            if args.command == "init-org":
+                init_org(db, args.name, args.site_code, args.site_name)
+            elif args.command == "sync-roles":
+                identity.sync_reference_data(
+                    db, identity.get_organization(db, get_settings().organization_code)
+                )
+            elif args.command == "grant-admin":
+                grant_admin(db, args.user_id)
+            elif args.command == "seed-dev":
+                seed_dev(db)
+        except AppError as exc:
+            sys.exit(f"Error: {exc.message}")
+        db.commit()
+    print("Done.")
+
+
+if __name__ == "__main__":
+    main()
