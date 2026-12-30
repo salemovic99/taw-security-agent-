@@ -3,7 +3,7 @@
 import hmac
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, NoReturn
 from uuid import UUID
 
 from fastapi import Depends, Request
@@ -65,8 +65,11 @@ CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
 
 def authorize(db: Session, principal: Principal, permission: str, site_id: UUID | None = None) -> None:
     """Raise unless allowed. Pass the site of the record for anything that belongs to a site."""
-    if principal.access.allows(permission, site_id):
-        return
+    if not principal.access.allows(permission, site_id):
+        deny(db, principal, permission, site_id)
+
+
+def deny(db: Session, principal: Principal, permission: str, site_id: UUID | None = None) -> NoReturn:
     db.rollback()
     audit.record(
         db,
@@ -86,6 +89,17 @@ def require(permission: str) -> Callable[..., Principal]:
 
     def dependency(principal: CurrentPrincipal, db: Db) -> Principal:
         authorize(db, principal, permission)
+        return principal
+
+    return dependency
+
+
+def require_somewhere(permission: str) -> Callable[..., Principal]:
+    """For lists: the permission for at least one site. The query must then be limited with in_scope()."""
+
+    def dependency(principal: CurrentPrincipal, db: Db) -> Principal:
+        if not principal.access.allows_somewhere(permission):
+            deny(db, principal, permission)
         return principal
 
     return dependency

@@ -20,6 +20,7 @@ from sqlalchemy import create_engine, make_url
 from sqlalchemy.orm import Session
 
 from app import cli
+from app.api.integrations import get_sync_queue
 from app.db.session import get_db
 from app.main import create_app
 from app.services.sessions import SessionStore, get_session_store
@@ -74,10 +75,24 @@ def seeded(db):
 
 
 @pytest.fixture
-def login(seeded, sessions):
+def queued():
+    """Integration ids for which the API requested a synchronization."""
+    return []
+
+
+@pytest.fixture
+def login(seeded, sessions, queued):
     """login("administrator") returns a client signed in as that synthetic user."""
     app = create_app()
-    app.dependency_overrides[get_db] = lambda: seeded
+
+    def request_session():
+        try:
+            yield seeded
+        finally:
+            seeded.rollback()  # like a real request: what was not committed is lost
+
+    app.dependency_overrides[get_db] = request_session
+    app.dependency_overrides[get_sync_queue] = lambda: queued.append
     app.dependency_overrides[get_session_store] = lambda: sessions
 
     def sign_in(role: str) -> TestClient:

@@ -1,6 +1,21 @@
 "use client";
 
-import { ChevronRight, KeyRound, LogOut, Moon, PanelLeft, ShieldCheck, Sun, UserRound, Users } from "lucide-react";
+import {
+  Building2,
+  ChevronRight,
+  KeyRound,
+  LogOut,
+  Monitor,
+  Moon,
+  Network,
+  PanelLeft,
+  Plug,
+  ShieldCheck,
+  Sun,
+  UserRound,
+  Users,
+  Waypoints,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,17 +28,24 @@ import { cn } from "@/lib/utils";
 
 const NAVIGATION = [
   { href: "/", label: "My access", icon: UserRound, permission: null },
+  { href: "/assets", label: "Asset inventory", icon: Monitor, permission: "assets:read" },
+  { href: "/topology", label: "Network topology", icon: Waypoints, permission: "topology:read" },
+  { href: "/zones", label: "Network zones", icon: Network, permission: "network_zones:read" },
+  { href: "/integrations", label: "Integrations", icon: Plug, permission: "integrations:read" },
+  { href: "/sites", label: "Sites", icon: Building2, permission: "sites:read" },
   { href: "/users", label: "Users", icon: Users, permission: "users:read" },
   { href: "/roles", label: "Roles and permissions", icon: KeyRound, permission: "roles:read" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { me, can } = useSession();
+  const { me, canSomewhere } = useSession();
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
   const [open, setOpen] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const current = NAVIGATION.find((item) => item.href === pathname);
+  // Detail pages such as /assets/123 belong to the entry of their list.
+  const isCurrent = (href: string) => pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+  const current = NAVIGATION.find((item) => isCurrent(item.href));
 
   async function signOut() {
     try {
@@ -42,16 +64,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           {open && <span className="hidden md:inline">TAW Guardian AI</span>}
         </div>
         <nav aria-label="Main" className="space-y-1 p-2">
-          {NAVIGATION.filter((item) => !item.permission || can(item.permission)).map((item) => (
+          {NAVIGATION.filter((item) => !item.permission || canSomewhere(item.permission)).map((item) => (
             <Link
               key={item.href}
               href={item.href}
               aria-label={item.label}
               title={item.label}
-              aria-current={item.href === pathname ? "page" : undefined}
+              aria-current={isCurrent(item.href) ? "page" : undefined}
               className={cn(
                 "flex h-9 items-center gap-3 overflow-hidden whitespace-nowrap rounded-md px-3 text-sm hover:bg-muted",
-                item.href === pathname && "bg-muted font-medium",
+                isCurrent(item.href) && "bg-muted font-medium",
               )}
             >
               <item.icon className="size-4 shrink-0" aria-hidden />
@@ -80,9 +102,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             {current && current.href !== "/" && (
               <>
                 <ChevronRight className="size-3.5" aria-hidden />
-                <span aria-current="page" className="text-foreground">
+                <Link href={current.href} className="text-foreground hover:underline">
                   {current.label}
-                </span>
+                </Link>
               </>
             )}
           </nav>

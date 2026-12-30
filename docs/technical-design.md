@@ -25,11 +25,12 @@ flowchart LR
   beat --> redis --> worker --> postgres
   migrate --> postgres
   backend -->|sign-in| entra([Microsoft Entra ID])
-  worker -.->|Phase 2, read-only| sources([UniFi, Zabbix, Intune, Defender])
+  worker -.->|live adapters, read-only| sources([UniFi, Zabbix, Intune, Defender])
   worker -.->|Phase 4| ollama
 ```
 
-Dotted lines do not exist yet. From Phase 2 the worker needs a network with controlled outbound access.
+Dotted lines do not exist yet. The mock adapters contact nothing. Live adapters will need a network with controlled
+outbound access for the worker.
 
 ## Backend layers
 
@@ -39,7 +40,7 @@ Dotted lines do not exist yet. From Phase 2 the worker needs a network with cont
 | Application services: use cases, transactions, audit | `app/services` | domain, models |
 | Domain: rules without input or output | `app/domain` | nothing |
 | Persistence | `app/models`, `app/db` | nothing |
-| Infrastructure adapters | `app/services/oidc.py`, `sessions.py`; from Phase 2 `app/integrations` | core |
+| Infrastructure adapters | `app/services/oidc.py`, `sessions.py`, `app/integrations` | core, domain |
 | Entry points | `main.py`, `worker.py`, `cli.py` | all |
 
 ## Module boundaries
@@ -84,6 +85,35 @@ Prefix `/api/v1`. In development, interactive documentation is at `/api/v1/docs`
 | `POST /users/{id}/role-assignments`, `DELETE /role-assignments/{id}` | `role_assignments:manage` |
 | `GET /roles`, `/permissions` | `roles:read` |
 | `POST /roles`, `PUT /roles/{id}/permissions` | `roles:manage` |
+
+## API in Phase 2
+
+Lists contain only records of sites for which the user has the permission. `GET` needs the `:read` permission.
+
+| Path | Methods | Permission for changes |
+|---|---|---|
+| `/organizations`, `/organizations/{id}` | GET list; PATCH one | `organizations:manage` |
+| `/sites`, `/sites/{id}` | GET list, POST; PATCH one | `sites:manage` |
+| `/network-zones`, `/network-zones/{id}`, `/network-zones/export.csv` | GET list, POST; PATCH one; GET export | `network_zones:manage` |
+| `/assets`, `/assets/{id}`, `/assets/export.csv` | GET list, POST; GET and PATCH one; GET export | `assets:manage` |
+| `/asset-interfaces`, `/software-inventory` | GET (`assets:read`) | |
+| `/endpoint-compliance`, `/security-events` | GET (`compliance:read`, `security_events:read`) | |
+| `/evidence`, `/evidence/{id}`, `/configuration-snapshots` | GET, POST evidence | `evidence:submit` |
+| `/topology?site_id=`, `/asset-relationships`, `/asset-relationships/{id}` | GET; PATCH one relationship | `topology:manage` |
+| `/integrations`, `/integrations/{id}`, `/integration-types`, `/integration-runs` | GET lists, POST; PATCH one | `integrations:manage` |
+| `/integrations/{id}/check`, `/integrations/{id}/sync` | POST | `integrations:sync` |
+
+## Synchronization
+
+1. Every minute a job looks for integrations that are due and starts one job for each.
+2. The job reads the source, with at most three attempts, then locks the site so that two sources cannot create the same
+   device at the same time.
+3. Each record is translated, sanitized and stored on its own. An invalid record is counted and skipped.
+4. The run, the health of the integration and an audit entry are stored. A run interrupted for 15 minutes is closed as
+   failed.
+
+To add a live adapter, implement `check`, `fetch` and `normalize` from `app/integrations/base.py` and register it. The
+interface has no method that changes the source.
 
 ## Frontend
 

@@ -41,10 +41,20 @@ when `APP_ENV=production`, which is the default, and production sign-in ignores 
 | Flooding and password guessing | Nginx rate limits; no passwords are stored |
 | Compromised container | Unprivileged users, read-only file systems, no capabilities, database network without internet |
 
+## Integrations and evidence
+
+- Adapters can only check, read and translate. Only mock adapters exist, and production refuses them.
+- New integrations are disabled. Enabling one needs `integrations:manage` and is recorded in the audit log.
+- Settings that look like a credential are refused. `secret_reference` holds only the name of a secret file.
+- Payloads and configurations are sanitized before storage. The sanitizer recognizes known patterns, so it can miss an
+  unusual one. Test it with samples before importing real configurations.
+- The content hash is calculated after sanitizing, so it cannot be used to guess a removed secret.
+- Errors of a source are stored as short messages without the received data.
+- Exports are limited to 10,000 rows, contain only permitted sites, are recorded, and cannot contain formulas.
+
 ## Later phases
 
-- **Integrations (Phase 2):** read-only accounts, disabled by default, approval before activation, payloads sanitized
-  before storage.
+- **Live integrations:** read-only accounts, explicit approval, and an outbound network limited to the source systems.
 - **AI (Phase 4):** collected data and documents are treated as untrusted text. The model gets no tools that change
   anything, retrieval is filtered by permission before the search, output is validated against a schema, citations
   must refer to evidence that was supplied, and people review the results.

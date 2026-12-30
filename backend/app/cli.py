@@ -13,7 +13,10 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.session import get_sessionmaker
 from app.domain.permissions import ADMINISTRATOR, DEFAULT_ROLES
+from app.integrations.registry import ADAPTERS
 from app.models.identity import Organization, Role, RoleAssignment, Site, User
+from app.models.integrations import Integration
+from app.models.network import NetworkZone
 from app.services import audit, identity
 
 
@@ -86,6 +89,46 @@ def seed_dev(db: Session) -> None:
         if role := roles.get(code):
             wide = DEFAULT_ROLES[code].organization_wide
             db.add(RoleAssignment(user_id=user.id, role_id=role.id, site_id=None if wide else hq.id))
+    _seed_network(db, hq)
+
+
+def _seed_network(db: Session, site: Site) -> None:
+    """Invented zones in a range reserved for documentation, and one mock integration of each type."""
+    zones = [
+        ("Management", "management", 10, 0, "restricted"),
+        ("Corporate", "corporate", 20, 32, "trusted"),
+        ("Voice", "voice", 30, 64, "restricted"),
+        ("CCTV", "cctv", 40, 96, "restricted"),
+        ("Servers", "server", 50, 128, "trusted"),
+        ("Guest", "guest", 60, 160, "untrusted"),
+        ("Wireless", "wireless", 70, 192, "trusted"),
+    ]
+    if not db.scalar(select(NetworkZone.id).where(NetworkZone.site_id == site.id).limit(1)):
+        for name, zone_type, vlan, start, trust in zones:
+            db.add(
+                NetworkZone(
+                    site_id=site.id,
+                    name=name,
+                    zone_type=zone_type,
+                    vlan_id=vlan,
+                    subnet=f"192.0.2.{start}/27",
+                    gateway=f"192.0.2.{start + 1}",
+                    trust_level=trust,
+                    status="active",
+                )
+            )
+    if not db.scalar(select(Integration.id).where(Integration.site_id == site.id).limit(1)):
+        for adapter in ADAPTERS.values():
+            db.add(
+                Integration(
+                    site_id=site.id,
+                    name=f"{adapter.label} (mock)",
+                    integration_type=adapter.type,
+                    sync_interval_minutes=15,
+                    is_enabled=True,
+                )
+            )
+    db.flush()
 
 
 def export_openapi() -> None:

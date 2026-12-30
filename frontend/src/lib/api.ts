@@ -41,6 +41,107 @@ export type Assignment = {
   expires_at: string | null;
 };
 
+export type Freshness = "current" | "stale" | "unknown";
+export type SiteDetail = Site & { site_type: string | null; address: string | null; status: string };
+export type Zone = {
+  id: string;
+  site_id: string;
+  name: string;
+  vlan_id: number | null;
+  subnet: string | null;
+  gateway: string | null;
+  zone_type: string | null;
+  purpose: string | null;
+  trust_level: string | null;
+  status: string | null;
+};
+export type Asset = {
+  id: string;
+  site_id: string;
+  zone_id: string | null;
+  zone_name: string | null;
+  asset_tag: string | null;
+  display_name: string;
+  hostname: string | null;
+  asset_type: string;
+  vendor: string | null;
+  model: string | null;
+  serial_number: string | null;
+  primary_ip: string | null;
+  primary_mac: string | null;
+  operating_system: string | null;
+  os_version: string | null;
+  firmware_version: string | null;
+  physical_location: string | null;
+  criticality: number | null;
+  management_status: string | null;
+  lifecycle_status: string | null;
+  availability_status: string | null;
+  identity_confidence: string | null;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  freshness: Freshness;
+};
+export type AssetDetail = Asset & {
+  sources: {
+    integration_name: string;
+    integration_type: string;
+    external_id: string;
+    match_confidence: string | null;
+    observed_at: string | null;
+    last_synced_at: string | null;
+  }[];
+};
+export type Topology = {
+  nodes: {
+    id: string;
+    display_name: string;
+    asset_type: string;
+    primary_ip: string | null;
+    availability_status: string | null;
+    zone_name: string | null;
+    freshness: Freshness;
+  }[];
+  edges: {
+    id: string;
+    source_asset_id: string;
+    destination_asset_id: string;
+    relationship_type: string | null;
+    confidence: string | null;
+    verification_status: string;
+    last_seen_at: string | null;
+    source_port: string | null;
+    destination_port: string | null;
+    freshness: Freshness;
+  }[];
+  total_assets: number;
+  hidden_edges: number;
+};
+export type Integration = {
+  id: string;
+  site_id: string;
+  name: string;
+  integration_type: string;
+  sync_interval_minutes: number | null;
+  is_enabled: boolean;
+  last_success_at: string | null;
+  next_sync_at: string | null;
+  health: "disabled" | "pending" | "healthy" | "partial" | "stale" | "failing";
+};
+export type IntegrationType = { type: string; label: string; provides: string[] };
+export type Run = {
+  id: string;
+  integration_id: string;
+  integration_name: string;
+  status: string;
+  records_received: number | null;
+  records_processed: number | null;
+  records_rejected: number | null;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

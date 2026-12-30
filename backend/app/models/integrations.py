@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, Index, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import (
@@ -70,6 +70,8 @@ class Evidence(Identified, Base):
     __table_args__ = (
         same_site("asset_id", "assets"),
         CheckConstraint("integration_id IS NOT NULL OR submitted_by IS NOT NULL", name="provenance"),
+        # Finds the latest record of a source.
+        Index("ix_evidence_source", "integration_id", "source_record_reference", "collected_at"),
     )
 
     site_id: Mapped[uuid.UUID] = fk("sites")

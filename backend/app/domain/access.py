@@ -27,6 +27,9 @@ class Access:
             return True
         return site_id is not None and permission in self.by_site.get(site_id, frozenset())
 
+    def allows_somewhere(self, permission: str) -> bool:
+        return self.sites_for(permission) != frozenset()
+
     def sites_for(self, permission: str) -> frozenset[UUID] | None:
         """Sites to filter a query by. None means every site of the organization."""
         if permission in self.organization_wide:

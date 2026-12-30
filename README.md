@@ -2,12 +2,12 @@
 
 Self-hosted network security posture management for Tawabel IT.
 
-**Status: Phase 1 (Foundation), awaiting review. The code has not been built or tested yet.**
+**Status: Phases 1 (Foundation) and 2 (Infrastructure management) are written. The code has not been built or tested yet.**
 Follow [docs/installation.md](docs/installation.md) to build it, run the tests and start it.
 
 | Document | Content |
 |---|---|
-| [Phase 1 summary](docs/phase-1-summary.md) | What is included, what is not, what to check |
+| [Phase 1 summary](docs/phase-1-summary.md), [Phase 2 summary](docs/phase-2-summary.md) | What is included, what is not, what to check |
 | [Decisions and open questions](docs/decisions.md) | Where the specification was unclear, and what needs your answer |
 | [Technical design](docs/technical-design.md) | Architecture, modules, data flow, API |
 | [Database ERD](docs/database-erd.md) | All 46 tables and their relationships |

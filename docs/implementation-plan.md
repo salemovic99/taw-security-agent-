@@ -3,7 +3,9 @@
 Each phase starts after the previous one has been reviewed and accepted. Every phase also needs passing tests, updated
 documentation and an updated traceability matrix.
 
-## Phase 1: Foundation (in review)
+## Phase 1: Foundation (written, not yet verified)
+
+The owner asked to start Phase 2 before these points were checked. They remain open.
 
 - [ ] `docker compose -f compose.test.yaml run --rm --build backend-tests` passes, with no skipped tests.
 - [ ] The migration creates 46 tables, matches the models, and can be reversed.
@@ -12,7 +14,7 @@ documentation and an updated traceability matrix.
 - [ ] A Tawabel account can sign in through Entra ID on a test server and has no access until it gets a role.
 - [ ] The questions in `decisions.md` that concern Phase 1 are answered.
 
-## Phase 2: Infrastructure management
+## Phase 2: Infrastructure management (written, not yet verified)
 
 Organizations, sites, zones, assets, topology, evidence storage and mock adapters.
 

@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     session_idle_minutes: int = 30
     session_absolute_hours: int = 8
 
+    # A device or compliance state not confirmed for this long is shown as stale.
+    stale_after_hours: int = 72
+
     @field_validator("public_url")
     @classmethod
     def _strip_slash(cls, value: str) -> str:

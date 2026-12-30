@@ -17,6 +17,7 @@ x-backend-environment: &backend-environment
   ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
   SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
   SESSION_ABSOLUTE_HOURS: ${SESSION_ABSOLUTE_HOURS:-8}
+  STALE_AFTER_HOURS: ${STALE_AFTER_HOURS:-72}
 
 x-backend-image: &backend-image
   image: taw-guardian/backend:${TAW_VERSION:-local}
