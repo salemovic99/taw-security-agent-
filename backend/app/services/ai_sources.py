@@ -427,6 +427,8 @@ def _top_findings(c: Collector, limit: int) -> None:
         .order_by(*order, SecurityFinding.last_seen_at.desc().nulls_last(), SecurityFinding.id)
         .limit(limit)
     ).all()
+    if with_risk and any(row.is_provisional is not False for row in rows):
+        c.gaps.append("Some risk scores are provisional or missing, because some information is incomplete.")
     for finding, asset, value, level, provisional in rows:
         content = _fields(finding, "finding_code", "severity", "status", "due_at")
         if c.access.allows("assets:read", c.site_id):
@@ -453,6 +455,11 @@ def for_report(c: Collector) -> None:
             c.add(
                 "summary", "Number of policy evaluations by result", dict(rows), "evaluations:read", observed_at=c.now
             )
+        else:
+            c.gaps.append("No policy has been evaluated yet.")
+        unclear = dict(rows).get("unknown")
+        if unclear:
+            c.gaps.append(f"{unclear} policy evaluations have no clear result, because information is missing or old.")
     if c.may("remediation:read", "remediation tasks"):
         here = select(RemediationTask.id).join(SecurityFinding).where(SecurityFinding.site_id == c.site_id)
         counts = dict(
