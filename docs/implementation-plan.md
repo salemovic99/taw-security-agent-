@@ -60,7 +60,11 @@ Notifications, reports, integration health, audit log viewer and dashboard.
 - [ ] CSV exports cannot run formulas in spreadsheet programs.
 - [ ] A notification is delivered once, even when its job is repeated.
 
-## Phase 6: Testing and deployment
+## Phase 6: Testing and deployment (written, not yet verified)
+
+The owner asked to start Phase 6. The tests, scripts, guides and the pilot plan are written, and the code was reviewed for
+security. Every criterion below needs a run or a decision by the owner, so all of them are open. See
+[phase-6-summary.md](phase-6-summary.md).
 
 - [ ] An authorization test covers every endpoint for every role.
 - [ ] A backup has been restored on another machine and checked.

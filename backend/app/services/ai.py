@@ -196,6 +196,14 @@ def review(db: Session, actor: User, analysis: AiAnalysis, site_id: UUID, decisi
 # --- Carrying out a run ------------------------------------------------------
 
 
+def may_read(access: Access, site_id: UUID, message: AiMessage) -> bool:
+    """An answer repeats its sources, so reading it later still needs the permission for each of them."""
+    if message.message_role == "user":
+        return True
+    needed = (message.metadata_ or {}).get("permissions")
+    return needed is not None and all(access.allows(code, site_id) for code in needed)
+
+
 def _question(db: Session, run: AiRun) -> tuple[AiMessage | None, list[dict[str, str]]]:
     message = db.scalar(select(AiMessage).where(AiMessage.ai_run_id == run.id, AiMessage.message_role == "user"))
     if message is None:
@@ -206,9 +214,13 @@ def _question(db: Session, run: AiRun) -> tuple[AiMessage | None, list[dict[str,
         .order_by(AiMessage.created_at.desc())
         .limit(HISTORY_MESSAGES)
     )
+    actor = db.get(User, run.actor_id) if run.actor_id else None
+    access = identity.load_access(db, actor) if actor else Access()
     history: list[dict[str, str]] = []
     used = 0
     for item in earlier:
+        if not may_read(access, run.site_id, item):
+            continue
         text = (item.content or "")[:800]
         used += len(text)
         if used > ai.MAX_HISTORY_CHARS:
@@ -404,6 +416,7 @@ def _store_answer(db: Session, run: AiRun, question: AiMessage, outcome: Outcome
                 "unknowns": _unknowns(outcome),
                 "confidence": ai.limit_confidence(draft.confidence, outcome.gaps) if statements else "low",
                 "suspicious_sources": outcome.suspicious,
+                "permissions": base["permissions"],
             },
             created_at=datetime.now(UTC),
         )

@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException
 
 from app.core.correlation import correlation_id
@@ -45,6 +46,12 @@ def install_error_handlers(app: FastAPI) -> None:
         # The rejected input is left out: it may contain sensitive values.
         details = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         return _response(422, "validation_error", "The request is not valid.", jsonable_encoder(details))
+
+    @app.exception_handler(DataError)
+    def handle_data_error(_: Request, exc: DataError) -> JSONResponse:
+        # For example a NUL character, which PostgreSQL cannot store. The values are not in the log (see db/session.py).
+        logger.warning("The database refused a value", exc_info=exc)
+        return _response(422, "invalid_value", "The request contains a value that cannot be stored.")
 
     @app.exception_handler(Exception)
     def handle_unexpected(_: Request, exc: Exception) -> JSONResponse:

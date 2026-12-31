@@ -77,7 +77,8 @@ def submit(
         raise AppError(413, "too_large", "Evidence is limited to 256 KB.")
     if asset_id and not db.scalar(select(Asset.id).where(Asset.id == asset_id, Asset.site_id == site_id)):
         raise not_found("The asset")
-    cleaned = sanitize(payload)
+    # People paste device configurations here, so the stricter rules apply to every text.
+    cleaned = sanitize(payload, configuration=True)
     evidence = Evidence(
         site_id=site_id,
         asset_id=asset_id,

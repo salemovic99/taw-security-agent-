@@ -512,7 +512,7 @@ def for_question(c: Collector, question: str, model: LanguageModel, model_name: 
             _asset(c, asset)
             if c.access.allows("evaluations:read", c.site_id):
                 _evaluations(c, SecurityEvaluation.asset_id == asset.id, limit=4)
-    if c.access.allows_somewhere(knowledge.READ):
+    if c.access.allows(knowledge.READ, c.site_id):
         db.commit()  # no open transaction while the model works
         vector = model.embed([question])[0]
         _documents(c, knowledge.search(db, c.access, c.organization_id, c.site_id, vector, model_name))
@@ -522,10 +522,13 @@ def for_question(c: Collector, question: str, model: LanguageModel, model_name: 
 
 def _documents(c: Collector, found: Iterable[tuple[Any, str]]) -> None:
     for document, text in found:
+        permission = knowledge.READ
+        if document.classification == "confidential":  # only editors find these; later readers must be editors too
+            permission = next(code for code in knowledge.EDITORS if c.access.allows(code, document.site_id))
         c.add(
             "document",
             f"{document.title} ({document.version})" if document.version else document.title or "Document",
             text,
-            knowledge.READ,
+            permission,
             record_id=document.id,
         )

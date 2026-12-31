@@ -142,10 +142,14 @@ def change_status(
         )
         if actor.id in (task.assigned_to, completed_by):
             raise AppError(409, "own_work", "Somebody else must verify your work.")
-        if evidence_id and not db.scalar(
-            select(Evidence.id).where(Evidence.id == evidence_id, Evidence.site_id == finding.site_id)
-        ):
-            raise not_found("The evidence")
+        if evidence_id:
+            evidence = db.scalar(
+                select(Evidence).where(Evidence.id == evidence_id, Evidence.site_id == finding.site_id)
+            )
+            if evidence is None:
+                raise not_found("The evidence")
+            if finding.asset_id and evidence.asset_id != finding.asset_id:
+                raise AppError(422, "wrong_evidence", "The evidence belongs to another asset.")
         task.validation_evidence_id = evidence_id
         task.reviewed_by = actor.id
         task.verified_at = now

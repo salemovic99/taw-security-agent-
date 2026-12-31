@@ -283,8 +283,10 @@ def update_conversation(
     return ConversationOut.model_validate(conversation)
 
 
-def _message_out(message: AiMessage, run: AiRun | None) -> MessageOut:
+def _message_out(message: AiMessage, run: AiRun | None, *, readable: bool = True) -> MessageOut:
     out = MessageOut.model_validate(message)
+    if not readable:
+        return out.model_copy(update={"content": "You no longer have permission for the sources of this answer."})
     if message.message_role == "user":
         return out.model_copy(
             update={"run_status": run.status if run else None, "run_error": run.error_message if run else None}
@@ -299,14 +301,17 @@ def _message_out(message: AiMessage, run: AiRun | None) -> MessageOut:
 @router.get("/ai/messages", tags=["ai"])
 def list_messages(conversation_id: UUID, principal: UseAi, db: Db) -> list[MessageOut]:
     """The whole conversation. Its length is limited when messages are added."""
-    _conversation(db, principal, conversation_id)
+    conversation = _conversation(db, principal, conversation_id)
     rows = db.execute(
         select(AiMessage, AiRun)
         .outerjoin(AiRun, AiRun.id == AiMessage.ai_run_id)
         .where(AiMessage.conversation_id == conversation_id)
         .order_by(AiMessage.created_at, AiMessage.id)
     )
-    return [_message_out(message, run) for message, run in rows]
+    return [
+        _message_out(message, run, readable=service.may_read(principal.access, conversation.site_id, message))
+        for message, run in rows
+    ]
 
 
 @router.post("/ai/messages", status_code=202, tags=["ai"])

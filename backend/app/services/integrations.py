@@ -1,5 +1,6 @@
 """Integration settings and synchronization."""
 
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -22,12 +23,15 @@ from app.services.ingest import Result, ingest
 logger = logging.getLogger("taw.integrations")
 
 FETCH_ATTEMPTS = 3
+MAX_CONFIGURATION_BYTES = 16 * 1024
 # Longer than the hard time limit of a worker task, so a run this old is certainly dead.
 ABANDONED_AFTER = timedelta(minutes=15)
 
 
 def _check_settings(changes: dict[str, Any]) -> None:
     configuration = changes.get("configuration")
+    if configuration is not None and len(json.dumps(configuration).encode()) > MAX_CONFIGURATION_BYTES:
+        raise AppError(422, "too_large", "The configuration is limited to 16 KB.")
     if configuration is not None and sanitize(configuration) != configuration:
         raise AppError(
             422,

@@ -23,6 +23,8 @@ The specification asks for conflicts and gaps to be reported, not silently resol
 | Q15 | Should notifications also be sent by email or Teams? Which server or service may be used? | After Phase 5 | Only inside the application |
 | Q16 | Should the daily, weekly and monthly reports be created automatically? For which sites? | After Phase 5 | Reports are created only on request |
 | Q17 | How long are reports and notifications kept? | Production | They are never deleted |
+| Q18 | How fast must the platform be, and for how many people and devices? The specification has no numbers. | Accepting Phase 6 | Proposal for 20 people and 2,000 devices: 95 of 100 requests within 1 second for lists, 2 for the search, 3 for the overview |
+| Q19 | May the person who submitted evidence use it to resolve the finding? | The pilot | Yes. It is visible in the history. A second person would be safer, but small teams could get stuck |
 
 ## Proposal for Q4: status changes of findings
 
@@ -145,4 +147,8 @@ The 46 tables and all their columns exist as specified. These things were added.
 | Nothing resolves a finding automatically | Required by the specification | Solved problems stay open until somebody checks them |
 | Policy versions, exceptions and completed tasks need a second person | Separation of duties | Small teams must plan who approves |
 | An unchanged evaluation only gets a new time | Results every two minutes would fill the database | The history shows changes, not every run |
+| Risk values in finding lists need `risk:read` | The review found that `findings:read` was enough | People with a custom role may see findings with an empty risk |
+| Submitted evidence is cleaned as strictly as device configurations | People paste configurations there, and evidence cannot be changed | Harmless words after "password" or "key" can disappear |
+| An evaluation of a site can be requested every two minutes | Many requests would hold up all other jobs | The page shows a message in between |
+| Load data and the AI check are commands that only run in development | They create synthetic records | Production speed is not measured directly |
 | Mock adapters are refused in production | Synthetic data must not mix with the real inventory | Production has no integrations until live adapters exist |

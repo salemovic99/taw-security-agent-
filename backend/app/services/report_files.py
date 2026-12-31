@@ -105,7 +105,8 @@ def as_pdf(report: Report) -> bytes:
         ) as grid:
             for values in rows:
                 row = grid.row()
-                for value in values:
+                for cell in values:
+                    value = " ".join(cell.split())  # many line breaks could make a row taller than the page
                     row.cell(value if len(value) <= PDF_CELL else f"{value[: PDF_CELL - 1]}…")
 
     text(title, 16, bold=True)

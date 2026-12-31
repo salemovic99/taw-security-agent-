@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import dev_checks
 from app.api.deps import DEV_ISSUER
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -21,6 +22,7 @@ from app.models.integrations import Integration
 from app.models.network import NetworkZone
 from app.models.policies import PolicyVersion, SecurityPolicy
 from app.services import audit, identity, knowledge
+from app.services.ai_model import get_language_model
 
 
 def init_org(db: Session, name: str, site_code: str, site_name: str) -> Organization:
@@ -257,6 +259,9 @@ def main() -> None:
     admin = commands.add_parser("grant-admin", help="make a user who has already signed in an administrator")
     admin.add_argument("--user-id", required=True, type=UUID)
     commands.add_parser("seed-dev", help="add synthetic users (development only)")
+    load = commands.add_parser("seed-load", help="add a large synthetic site for the load test (development only)")
+    load.add_argument("--assets", type=int, default=2000)
+    commands.add_parser("check-ai", help="try every AI module with the real model (development only)")
     commands.add_parser("export-openapi", help="print the OpenAPI schema")
     args = parser.parse_args()
 
@@ -275,6 +280,10 @@ def main() -> None:
                 grant_admin(db, args.user_id)
             elif args.command == "seed-dev":
                 seed_dev(db)
+            elif args.command == "seed-load":
+                dev_checks.seed_load(db, get_settings(), args.assets, datetime.now(UTC))
+            elif args.command == "check-ai":
+                dev_checks.print_attempts(dev_checks.check_ai(db, get_settings(), get_language_model()))
         except AppError as exc:
             sys.exit(f"Error: {exc.message}")
         db.commit()

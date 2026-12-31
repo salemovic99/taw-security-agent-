@@ -27,7 +27,9 @@ const DEMO_USERS = [
 function localPath(path: string) {
   try {
     const url = new URL(path, window.location.origin);
-    return url.origin === window.location.origin ? url.pathname + url.search : "/";
+    // "//example.com" would be another site, even though it looks like a path.
+    const isLocal = url.origin === window.location.origin && !url.pathname.startsWith("//");
+    return isLocal ? url.pathname + url.search : "/";
   } catch {
     return "/";
   }

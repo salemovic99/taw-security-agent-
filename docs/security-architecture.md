@@ -22,8 +22,8 @@ when `APP_ENV=production`, which is the default, and production sign-in ignores 
 - The backend reads the user and permissions from the database on every request, so changes apply immediately.
 - `users:manage`, `roles:manage` and `role_assignments:manage` could be used to gain anything else. Only the built-in
   Administrator role has them.
-- Nobody can change their own roles. One permanent administrator must always remain; the check locks the role, so
-  parallel requests cannot get around it.
+- Nobody can give roles to themselves or change the permissions of a role that they have. They can give up a role. One
+  permanent administrator must always remain; the check locks the role, so parallel requests cannot get around it.
 - Refused requests are recorded in the audit log.
 
 ## Threats and controls
@@ -46,8 +46,10 @@ when `APP_ENV=production`, which is the default, and production sign-in ignores 
 - Adapters can only check, read and translate. Only mock adapters exist, and production refuses them.
 - New integrations are disabled. Enabling one needs `integrations:manage` and is recorded in the audit log.
 - Settings that look like a credential are refused. `secret_reference` holds only the name of a secret file.
-- Payloads and configurations are sanitized before storage. The sanitizer recognizes known patterns, so it can miss an
-  unusual one. Test it with samples before importing real configurations.
+- Payloads and configurations are sanitized before storage. For evidence that people submit, the strict rules for
+  device configurations apply to every text, so harmless words after "password" or "key" can disappear too. The
+  sanitizer recognizes known patterns, so it can miss an unusual one. Test it with samples before importing real
+  configurations.
 - The content hash is calculated after sanitizing, so it cannot be used to guess a removed secret.
 - Errors of a source are stored as short messages without the received data.
 - Exports are limited to 10,000 rows, contain only permitted sites, are recorded, and cannot contain formulas.
@@ -68,8 +70,8 @@ when `APP_ENV=production`, which is the default, and production sign-in ignores 
 | Data leaves the company | The model runs in Ollama on a network without internet. LangSmith tracing is switched off. Only the separate download service has internet access, and it is not connected to any data |
 | Instructions hidden in records or documents (prompt injection) | The model has no tools and cannot choose data. Records are passed as JSON and declared as data. Records that seem to address the AI are reported to the reader |
 | Data of another site or without permission | Queries are limited by the permissions of the person who asked. These are read again before the result is stored. Document search applies them inside the query |
-| Results reveal more than the reader may see | A reader needs the permission for every source of an analysis. Conversations are private |
-| Invented facts | Facts must cite supplied sources. Addresses, links, versions, scores and codes must occur in the cited source. Otherwise the result is discarded |
+| Results reveal more than the reader may see | A reader needs the permission for every source of an analysis. Conversations are private, and old answers are hidden after losing a permission |
+| Invented facts | Facts must cite supplied sources. Addresses, links, versions, scores with decimals and codes must occur in the cited source. Whole numbers are not checked. Otherwise the result is discarded |
 | False certainty | Missing and old information is determined by the platform and always shown. It also limits the stated confidence |
 | Overload | One run at a time, limits for size, steps, time and open requests |
 | Unsuitable documents | Known secrets are removed, and a second person must approve each document |
@@ -98,4 +100,6 @@ The checks compare details, not meaning. A sentence can cite the right source an
 - Traffic between containers on the same host is not encrypted.
 - Signing out ends the platform session and redirects to the Entra sign-out page. It does not end sessions in other apps.
 - The secret files must be readable by the container users. The private `secrets` directory protects them on the host.
+- All workers and the backend share one Redis password. A compromised worker could create a session.
+- One person can submit evidence and use it to resolve a finding (Q19 in `decisions.md`).
 - Encrypt the server's disks and the backups. The platform does not do this.

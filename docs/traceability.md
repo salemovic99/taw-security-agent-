@@ -37,7 +37,7 @@ Section numbers refer to the Master Development Prompt. "Written" means the code
 | 16 | Entra ID, RBAC, sessions, audit records, rate limits, TLS | 1 | Written | `docs/security-architecture.md` |
 | 16 | Evidence sanitization | 2 | Written | `backend/app/domain/sanitize.py` |
 | 16 | Prompt-injection defenses, AI output validation | 4 | Written | `domain/ai.py`, `tests/test_phase4_*.py` |
-| 16 | Backup and recovery | 1, 6 | Documented | `docs/installation.md`; restore test in Phase 6 |
+| 16 | Backup and recovery | 1, 6 | Written | `scripts/backup.sh`, `scripts/restore-test.sh`, `docs/installation.md` |
 | 17 | Eight Docker services, development and production | 1 | Written | `compose*.yaml` |
 
 ## Deliverables (section 19)
@@ -52,7 +52,7 @@ Section numbers refer to the Master Development Prompt. "Written" means the code
 | 10–11 | LangGraph, knowledge retrieval | Written |
 | 12 | Integration adapters | Mock versions written; live versions open |
 | 13–14 | Compose files, environment template | Written |
-| 15–16 | Unit, integration and end-to-end tests | Phases 1 to 5. Backend tests of Phases 1 to 4 were run once; page tests were not run |
+| 15–16 | Unit, integration and end-to-end tests | Phases 1 to 6. Backend tests of Phases 1 to 4 were run once; the others and the page tests were not run |
 | 17, 22 | Installation, deployment and rollback | Written |
-| 18–19 | Administrator and user guides | Phase 6; administration basics are in `installation.md` |
+| 18–19 | Administrator and user guides | Written: `administrator-guide.md`, `user-guide.md` |
 | 20–21 | Security architecture, traceability | Written |

@@ -48,7 +48,7 @@ def get_sync_queue() -> Callable[[UUID], None]:
         from app.worker import sync_integration
 
         try:
-            sync_integration.apply_async(args=[str(integration_id), False], retry=False)
+            sync_integration.apply_async(args=[str(integration_id), False], expires=300, retry=False)
         except OperationalError as exc:
             raise AppError(503, "queue_unavailable", "The job could not be started. Try again later.") from exc
 

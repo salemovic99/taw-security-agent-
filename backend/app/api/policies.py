@@ -1,7 +1,7 @@
 """Security policies, evaluations and vulnerabilities."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -31,6 +31,7 @@ from app.core.errors import AppError, not_found
 from app.domain.policy import Result
 from app.models.identity import Site
 from app.models.network import Asset
+from app.models.operations import AuditLog
 from app.models.policies import PolicyVersion, SecurityEvaluation, SecurityPolicy
 from app.models.vulnerabilities import VulnerabilityAdvisory, VulnerabilityMatch
 from app.services import audit, vulnerabilities
@@ -41,6 +42,7 @@ from app.services.evaluations import latest_evaluations
 router = APIRouter()
 Pages = Annotated[Paging, Depends()]
 Search = Annotated[str | None, Query(max_length=100)]
+REQUEST_INTERVAL = timedelta(minutes=2)
 
 
 def _page(items: list[Any], total: int, paging: Paging) -> Any:
@@ -217,7 +219,7 @@ def get_analysis_queue() -> Callable[[UUID], None]:
         from app.worker import analyze_site
 
         try:
-            analyze_site.apply_async(args=[str(site_id)], retry=False)
+            analyze_site.apply_async(args=[str(site_id)], expires=120, retry=False)
         except OperationalError as exc:
             raise AppError(503, "queue_unavailable", "The job could not be started. Try again later.") from exc
 
@@ -232,6 +234,18 @@ def run_evaluations(
     enqueue: Annotated[Callable[[UUID], None], Depends(get_analysis_queue)],
 ) -> RunResult:
     check_site(db, principal, body.site_id, "evaluations:run")
+    # Each evaluation occupies a worker. Many requests would hold up synchronization and all other jobs.
+    if db.scalar(
+        select(AuditLog.id)
+        .where(
+            AuditLog.resource_type == "site",
+            AuditLog.resource_id == body.site_id,
+            AuditLog.action == "evaluations.requested",
+            AuditLog.occurred_at > datetime.now(UTC) - REQUEST_INTERVAL,
+        )
+        .limit(1)
+    ):
+        raise AppError(409, "already_requested", "An evaluation was just requested. Wait two minutes.")
     enqueue(body.site_id)
     audit.record(
         db,

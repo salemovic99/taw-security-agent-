@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import Select, case, func, or_, select
+from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.api.deps import CurrentPrincipal, Db, Principal, authorize, require_somewhere
@@ -100,7 +100,9 @@ _SORT = {
 }
 
 
-def _base_query() -> Select[Any]:
+def _base_query(principal: Principal) -> Select[Any]:
+    """The risk stays empty where the person has no permission for it. Sorting and filters then reveal nothing."""
+    may_see_risk = in_scope(principal, "risk:read", SecurityFinding.site_id)
     return (
         select(
             SecurityFinding,
@@ -110,7 +112,7 @@ def _base_query() -> Select[Any]:
             _LATEST_RISK.c.is_provisional,
         )
         .outerjoin(Asset, Asset.id == SecurityFinding.asset_id)
-        .outerjoin(_LATEST_RISK, _LATEST_RISK.c.finding_id == SecurityFinding.id)
+        .outerjoin(_LATEST_RISK, and_(_LATEST_RISK.c.finding_id == SecurityFinding.id, may_see_risk))
     )
 
 
@@ -127,7 +129,7 @@ def finding_query(
     asset_type: AssetType | None = None,
     overdue: bool = False,
 ) -> Select[Any]:
-    query = _base_query().where(in_scope(principal, "findings:read", SecurityFinding.site_id))
+    query = _base_query(principal).where(in_scope(principal, "findings:read", SecurityFinding.site_id))
     if q:
         columns = (SecurityFinding.title, SecurityFinding.finding_code, Asset.display_name)
         query = query.where(or_(*(column.icontains(q, autoescape=True) for column in columns)))
@@ -213,7 +215,7 @@ def _allowed(principal: Principal, changes: dict[str, str], site_id: UUID) -> li
 
 
 def _detail(db: Db, principal: Principal, finding_id: UUID) -> FindingDetail:
-    row = db.execute(_base_query().where(SecurityFinding.id == finding_id)).one()
+    row = db.execute(_base_query(principal).where(SecurityFinding.id == finding_id)).one()
     finding: SecurityFinding = row[0]
     evidence = db.execute(
         select(Evidence, FindingEvidence.relationship_type)

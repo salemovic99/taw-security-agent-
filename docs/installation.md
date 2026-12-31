@@ -132,8 +132,7 @@ Use a separate machine for development. Both environments share the project name
 ## 6. Backup and restore
 
 ```sh
-mkdir -p backups && chmod 700 backups
-docker compose exec -T postgres pg_dump -U taw_owner -Fc taw_guardian > "backups/taw-$(date +%Y%m%d-%H%M).dump"
+sh scripts/backup.sh
 ```
 
 Schedule this daily, and copy the encrypted result and the `secrets` directory to another machine. Redis needs no
@@ -152,7 +151,8 @@ docker compose up -d --wait
 ```
 
 On a new server, first start only PostgreSQL (`docker compose up -d --wait postgres`) so that the accounts exist.
-Practise this before the pilot. A backup that was never restored is not proven.
+`sh scripts/restore-test.sh backups/FILE.dump` checks a backup without touching the current data. Practise the complete
+recovery before the pilot too. A backup that was never restored is not proven.
 
 ## 7. Upgrade and rollback
 

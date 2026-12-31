@@ -157,6 +157,7 @@ _EXACT = re.compile(
     r"https?://[^\s\"'<>)\]]+"
     r"|\bCVE-\d{4}-\d{4,}\b"
     r"|\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b"
+    r"|(?<![\w:])(?=[0-9a-f:]{0,39}::|(?:[0-9a-f]{1,4}:){7})[0-9a-f:]{3,39}(?:/\d{1,3})?(?![\w:])"  # IPv6
     r"|(?<![\w.])\d+(?:\.\d+){2,}(?:/\d{1,2})?(?![\w])",  # IP addresses and long versions
     re.I,
 )
@@ -204,9 +205,9 @@ class _Checker:
         self.length(name, statement.text)
         if not statement.sources:
             self.problems.append(f"{name} cites no source.")
-        invalid = [label for label in statement.sources if label not in self.texts]
-        if invalid:
-            self.problems.append(f"{name} cites sources that were not supplied: {', '.join(invalid)[:100]}.")
+        # The problems go back to the model as instructions, so they never repeat text from its answer.
+        if any(label not in self.texts for label in statement.sources):
+            self.problems.append(f"{name} cites a source that was not supplied.")
         cited = "\n".join(self.texts[label] for label in statement.sources if label in self.texts)
         self._details(name, statement.text, cited, _EXACT, _IN_FACTS)
 
@@ -217,9 +218,8 @@ class _Checker:
 
     def _details(self, name: str, text: str, allowed: str, *patterns: re.Pattern[str]) -> None:
         known = _details(allowed, *patterns)
-        unknown = sorted(d for d in _details(text, *patterns) if not _supported(d, known))
-        if unknown:
-            self.problems.append(f"{name} contains details that its sources do not: {', '.join(unknown)[:200]}.")
+        if any(not _supported(detail, known) for detail in _details(text, *patterns)):
+            self.problems.append(f"{name} contains an address, link, version, code or score that its sources lack.")
 
 
 def check_analysis(draft: AnalysisDraft, sources: Sequence[Source]) -> list[str]:

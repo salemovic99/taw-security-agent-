@@ -11,6 +11,7 @@ from app.core.config import get_settings
 def get_engine() -> Engine:
     return create_engine(
         get_settings().database_url,
+        hide_parameters=True,  # errors go to the log, and the values can be confidential
         pool_pre_ping=True,
         pool_size=5,
         max_overflow=10,

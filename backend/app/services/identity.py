@@ -286,6 +286,12 @@ def set_role_permissions(db: Session, actor: User, role_id: UUID, codes: list[st
         raise not_found("The role")
     if role.is_system_role:
         raise AppError(409, "system_role", "Built-in roles cannot be changed. Create a custom role instead.")
+    if db.scalar(
+        select(RoleAssignment.id)
+        .where(RoleAssignment.role_id == role.id, RoleAssignment.user_id == actor.id, RoleAssignment.is_active)
+        .limit(1)
+    ):
+        raise AppError(409, "own_account", "You have this role yourself. Another administrator must change it.")
     permissions = _resolve_permissions(db, codes)
     previous = sorted(p.code for p in role.permissions)
     role.permissions = permissions

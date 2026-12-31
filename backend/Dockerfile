@@ -24,5 +24,6 @@ COPY migrations ./migrations
 ENV PYTHONPATH=/srv
 USER taw
 EXPOSE 8000
-# Only Nginx can reach this port, so its forwarded headers are trusted.
-CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header"]
+# Not published: only containers in the internal networks reach this port, and Nginx replaces the forwarded headers.
+# Nginx writes the access log, without search texts and sign-in codes.
+CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header", "--no-access-log"]

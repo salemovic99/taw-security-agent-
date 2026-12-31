@@ -226,7 +226,7 @@ def build(job: Job) -> Any:
     def accept(state: State, problems: list[str]) -> State:
         if not problems:
             return {"problems": [], "attempts": 0}
-        # Says what was wrong, not what the model wrote.
+        # Says what was wrong, not what the model wrote: this text becomes part of the next instructions.
         logger.warning("AI run %s, attempt %d rejected with %d problems", run.id, state["attempts"], len(problems))
         if state["attempts"] >= MAX_ATTEMPTS:
             raise AiError("The AI answer did not pass the checks against the evidence. Try again.")
@@ -235,7 +235,7 @@ def build(job: Job) -> Any:
     def store(state: State) -> State:
         # The model may have worked for minutes. Permissions can have changed since.
         access = check_access()
-        if not all(access.allows(source.permission, run.site_id) for source in state["sources"] if _by_site(source)):
+        if not all(access.allows(source.permission, run.site_id) for source in state["sources"]):
             raise AiError("You no longer have permission to see all sources of this analysis.")
         job.store(
             Outcome(
@@ -290,11 +290,6 @@ def build(job: Job) -> Any:
     graph.add_edge("store_history", "present_for_review")
     graph.add_edge("present_for_review", END)
     return graph.compile()
-
-
-def _by_site(source: Source) -> bool:
-    """Documents for the whole organization are not tied to the site of the run."""
-    return source.kind != "document"
 
 
 def execute(job: Job) -> None:

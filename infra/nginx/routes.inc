@@ -7,6 +7,7 @@ set $backend http://backend:8000;
 set $frontend http://frontend:3000;
 
 server_tokens off;
+access_log /var/log/nginx/access.log without_query;
 client_max_body_size 1m;
 limit_req_status 429;
 
