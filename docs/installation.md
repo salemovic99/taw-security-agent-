@@ -143,5 +143,6 @@ Do not use `alembic downgrade` in production: it deletes data.
 | `backend` is unhealthy and `docker compose logs postgres` says `Role "taw_app" does not exist` | The database setup was interrupted. In a new installation without data, run `docker compose down -v` (this deletes the database) and start again. |
 | `backend` stops at start | `docker compose logs backend` names the missing setting |
 | "The sign-in failed" | `docker compose logs backend`: the message has the Entra error code (AADSTS number) |
+| `bind: address already in use` on port 8080 | Another program uses the port. In development, set `DEV_PORT` (for example `8090`) and the same port in `PUBLIC_URL` in `.env`, then run `docker compose up -d --wait` |
 | Microsoft reports a redirect URI mismatch | `PUBLIC_URL` and the registered URI differ |
 | An error shows a reference | Search for it in the backend log and in `audit_logs.correlation_id` |
