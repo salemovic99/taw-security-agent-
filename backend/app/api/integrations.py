@@ -21,7 +21,7 @@ from app.api.inventory_schemas import (
 from app.api.listing import Paging, check_site, fetch_page, in_scope, load
 from app.api.schemas import Page
 from app.core.errors import AppError
-from app.domain.inventory import integration_health
+from app.domain.inventory import Health, integration_health
 from app.integrations.registry import ADAPTERS
 from app.models.integrations import Integration, IntegrationRun
 from app.services import audit
@@ -64,12 +64,13 @@ def list_types(principal: ReadIntegrations) -> list[IntegrationTypeOut]:
 
 @router.get("/integrations")
 def list_integrations(
-    principal: ReadIntegrations, db: Db, site_id: UUID | None = None
+    principal: ReadIntegrations, db: Db, site_id: UUID | None = None, health: Health | None = None
 ) -> list[IntegrationOut]:
     query = select(Integration).where(in_scope(principal, "integrations:read", Integration.site_id))
     if site_id:
         query = query.where(Integration.site_id == site_id)
-    return [_out(i) for i in db.scalars(query.order_by(Integration.name, Integration.id))]
+    items = [_out(i) for i in db.scalars(query.order_by(Integration.name, Integration.id))]
+    return [item for item in items if health is None or item.health == health]
 
 
 @router.post("/integrations", status_code=201)

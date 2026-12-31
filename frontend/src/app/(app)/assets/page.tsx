@@ -17,7 +17,7 @@ import { formatDate } from "@/lib/utils";
 
 export default function AssetsPage() {
   const { me, sitesWith, siteName } = useSession();
-  const list = useList<Asset>("/assets", "display_name");
+  const list = useList<Asset>("/assets", "display_name", { fromUrl: true });
   const [adding, setAdding] = useState(false);
   const toOptions = (sites: typeof me.sites) => sites.map((site) => ({ value: site.id, label: site.name }));
   const editable = sitesWith("assets:manage");
@@ -93,6 +93,15 @@ export default function AssetsPage() {
               { value: "current", label: "Current" },
               { value: "stale", label: "Stale" },
               { value: "unknown", label: "Never confirmed" },
+            ],
+          },
+          { name: "in_use", label: "Lifecycle", options: [{ value: "true", label: "In use" }] },
+          {
+            name: "assessed",
+            label: "Policies",
+            options: [
+              { value: "true", label: "Assessed" },
+              { value: "false", label: "No clear result" },
             ],
           },
         ]}

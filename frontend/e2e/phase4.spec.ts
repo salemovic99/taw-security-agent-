@@ -6,7 +6,7 @@ async function signIn(page: Page, label: string) {
   await page.goto("/login");
   await page.getByLabel("Synthetic user").selectOption({ label });
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "My access" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
 test("an auditor reads documents but cannot use the AI", async ({ page }) => {

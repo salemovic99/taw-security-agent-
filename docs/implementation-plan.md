@@ -49,7 +49,9 @@ Ollama, LangChain, LangGraph, knowledge base and the seven AI modules.
 - [ ] A prompt-injection test set cannot change scope, call tools or reveal other data.
 - [ ] Workflows have step and time limits.
 
-## Phase 5: Operations
+## Phase 5: Operations (written, not yet verified)
+
+The owner asked to start Phase 5. The open points of the earlier phases remain open.
 
 Notifications, reports, integration health, audit log viewer and dashboard.
 

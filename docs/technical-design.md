@@ -167,6 +167,23 @@ expired risk exceptions every five minutes.
 | `/knowledge-documents` | POST | `knowledge:manage` |
 | `/knowledge-documents/{id}/decision`, `/knowledge-documents/{id}/retire` | POST | `knowledge:approve` |
 
+## API in Phase 5
+
+| Path | Methods | Permission |
+|---|---|---|
+| `/dashboard` | GET, optional `site_id` | Signed in; contains only numbers whose list the person may read |
+| `/search?q=` | GET | Signed in; finds only permitted records |
+| `/notifications`, `/notifications/unread-count` | GET | `notifications:read`; only own ones |
+| `/notifications/{id}/read`, `/notifications/read-all` | POST | `notifications:read`; only own ones |
+| `/notification-settings` | GET, PUT | `notifications:read`; only own ones |
+| `/report-types`, `/reports`, `/reports/{id}` | GET | `reports:read`, and the permissions for the contents |
+| `/reports` | POST (202) | `reports:generate`, and the permissions for the contents |
+| `/reports/{id}/pdf`, `/reports/{id}/csv` | GET | As for reading; recorded in the audit log |
+| `/audit-logs`, `/audit-logs/export.csv` | GET | `audit_logs:read`; records without a site need it for the whole organization |
+| `/platform-settings` | GET | `organizations:read` |
+
+Existing lists have new filters for links from the overview, such as `assessed` for assets and `category` for evaluations.
+
 ## AI workflow
 
 The API stores a request and answers at once. The AI worker then runs a fixed LangGraph graph (`services/ai_workflow.py`):

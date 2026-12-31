@@ -75,6 +75,7 @@ class Report(Identified, Created, Base):
     report_title: Mapped[str255 | None]
     period_start: Mapped[datetime | None]
     period_end: Mapped[datetime | None]
+    # The snapshot in "summary" is the source of both formats, so no file is stored.
     report_format: Mapped[str20 | None]
     summary: Mapped[Json | None]
     coverage_summary: Mapped[Json | None]

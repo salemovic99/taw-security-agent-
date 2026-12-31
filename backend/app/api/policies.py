@@ -7,7 +7,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from kombu.exceptions import OperationalError
-from sqlalchemy import or_, select
+from pydantic import AwareDatetime
+from sqlalchemy import Select, or_, select
 
 from app.api.deps import CurrentPrincipal, Db, Principal, authorize, require_somewhere
 from app.api.listing import Paging, check_site, fetch_page, in_scope
@@ -51,7 +52,7 @@ def _page(items: list[Any], total: int, paging: Paging) -> Any:
 ReadPolicies = Annotated[Principal, Depends(require_somewhere("policies:read"))]
 
 
-def _visible(principal: Principal) -> Any:
+def visible_policies(principal: Principal) -> Any:
     """Policies for the whole organization apply to every site, so everybody with the permission sees them."""
     return (SecurityPolicy.organization_id == principal.user.organization_id) & or_(
         SecurityPolicy.site_id.is_(None), in_scope(principal, "policies:read", SecurityPolicy.site_id)
@@ -80,7 +81,7 @@ def list_policies(
     status: Literal["draft", "active", "retired"] | None = None,
     sort: Literal["name", "code", "category"] = "name",
 ) -> Page[PolicyOut]:
-    query = select(SecurityPolicy).where(_visible(principal))
+    query = select(SecurityPolicy).where(visible_policies(principal))
     if q:
         query = query.where(
             or_(SecurityPolicy.name.icontains(q, autoescape=True), SecurityPolicy.code.icontains(q, autoescape=True))
@@ -126,7 +127,7 @@ def list_versions(policy_id: UUID, principal: ReadPolicies, db: Db) -> list[Vers
     versions = db.scalars(
         select(PolicyVersion)
         .join(SecurityPolicy, SecurityPolicy.id == PolicyVersion.policy_id)
-        .where(PolicyVersion.policy_id == policy_id, _visible(principal))
+        .where(PolicyVersion.policy_id == policy_id, visible_policies(principal))
         .order_by(PolicyVersion.version.desc())
     )
     return [VersionOut.model_validate(v) for v in versions]
@@ -157,18 +158,16 @@ def decide_version(
 # --- Evaluations -------------------------------------------------------------
 
 
-@router.get("/security-evaluations", tags=["evaluations"])
-def list_evaluations(
+def evaluation_query(
     principal: Annotated[Principal, Depends(require_somewhere("evaluations:read"))],
-    db: Db,
-    paging: Pages,
     q: Search = None,
     site_id: UUID | None = None,
     asset_id: UUID | None = None,
     policy_id: UUID | None = None,
     result: Result | None = None,
+    category: Annotated[str | None, Query(max_length=50)] = None,
     history: bool = False,
-) -> Page[EvaluationOut]:
+) -> Select[Any]:
     """The current result for each asset and published policy, or with history=true every stored result."""
     query = (
         select(SecurityEvaluation, Asset.display_name, SecurityPolicy.name, PolicyVersion.version)
@@ -191,9 +190,17 @@ def list_evaluations(
         (SecurityEvaluation.asset_id, asset_id),
         (SecurityPolicy.id, policy_id),
         (SecurityEvaluation.result, result),
+        (SecurityPolicy.category, category),
     ):
         if value is not None:
             query = query.where(column == value)
+    return query
+
+
+@router.get("/security-evaluations", tags=["evaluations"])
+def list_evaluations(
+    query: Annotated[Select[Any], Depends(evaluation_query)], db: Db, paging: Pages
+) -> Page[EvaluationOut]:
     rows, total = fetch_page(db, query, paging)
     items = [
         EvaluationOut.model_validate(e).model_copy(
@@ -274,17 +281,16 @@ def _match_out(
     )
 
 
-@router.get("/vulnerability-matches", tags=["vulnerabilities"])
-def list_matches(
+def match_query(
     principal: ReadVulnerabilities,
-    db: Db,
-    paging: Pages,
     q: Search = None,
     site_id: UUID | None = None,
     asset_id: UUID | None = None,
     severity: Severity | None = None,
-    match_status: Literal["candidate", "confirmed", "rejected", "insufficient_evidence"] | None = None,
-) -> Page[MatchOut]:
+    match_status: Literal["not_rejected", "candidate", "confirmed", "rejected", "insufficient_evidence"] | None = None,
+    first_seen_from: AwareDatetime | None = None,
+    first_seen_before: AwareDatetime | None = None,
+) -> Select[Any]:
     query = (
         select(VulnerabilityMatch, VulnerabilityAdvisory, Asset.display_name, Asset.site_id)
         .join(VulnerabilityAdvisory, VulnerabilityAdvisory.id == VulnerabilityMatch.advisory_id)
@@ -299,10 +305,21 @@ def list_matches(
         (Asset.site_id, site_id),
         (VulnerabilityMatch.asset_id, asset_id),
         (VulnerabilityAdvisory.severity, severity),
-        (VulnerabilityMatch.match_status, match_status),
+        (VulnerabilityMatch.match_status, None if match_status == "not_rejected" else match_status),
     ):
         if value is not None:
             query = query.where(column == value)
+    if match_status == "not_rejected":
+        query = query.where(VulnerabilityMatch.match_status != "rejected")
+    if first_seen_from:
+        query = query.where(VulnerabilityMatch.first_observed_at >= first_seen_from)
+    if first_seen_before:
+        query = query.where(VulnerabilityMatch.first_observed_at < first_seen_before)
+    return query
+
+
+@router.get("/vulnerability-matches", tags=["vulnerabilities"])
+def list_matches(query: Annotated[Select[Any], Depends(match_query)], db: Db, paging: Pages) -> Page[MatchOut]:
     rows, total = fetch_page(db, query, paging)
     return _page([_match_out(*row) for row in rows], total, paging)
 

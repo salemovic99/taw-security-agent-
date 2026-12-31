@@ -9,12 +9,16 @@ import { useSession } from "@/components/session";
 import { LevelBadge } from "@/components/status";
 import { Button, PageHeader } from "@/components/ui";
 import type { Finding } from "@/lib/api";
-import { FINDING_STATUSES, label, options, RISK_LEVELS, SEVERITIES } from "@/lib/labels";
+import { ASSET_TYPES, FINDING_STATUSES, label, options, RISK_LEVELS, SEVERITIES } from "@/lib/labels";
 import { formatDate } from "@/lib/utils";
 
 export default function FindingsPage() {
   const { me, siteName } = useSession();
-  const list = useList<Finding>("/findings", "risk_score", { desc: true, filters: { status: "open" } });
+  const list = useList<Finding>("/findings", "risk_score", {
+    desc: true,
+    filters: { status: "open" },
+    fromUrl: true,
+  });
 
   const columns: ColumnDef<Finding>[] = [
     {
@@ -78,6 +82,7 @@ export default function FindingsPage() {
           { name: "severity", label: "Severity", options: options(SEVERITIES) },
           { name: "risk_level", label: "Risk", options: options(RISK_LEVELS) },
           { name: "site_id", label: "Site", options: me.sites.map((site) => ({ value: site.id, label: site.name })) },
+          { name: "asset_type", label: "Asset type", options: options(ASSET_TYPES) },
           { name: "overdue", label: "Due date", options: [{ value: "true", label: "Overdue" }] },
         ]}
       />

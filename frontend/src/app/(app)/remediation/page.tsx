@@ -14,7 +14,7 @@ import { formatDate } from "@/lib/utils";
 
 export default function RemediationPage() {
   const { me } = useSession();
-  const list = useList<Task>("/remediation-tasks", "due_at");
+  const list = useList<Task>("/remediation-tasks", "due_at", { fromUrl: true });
   const columns: ColumnDef<Task>[] = [
     {
       id: "title",

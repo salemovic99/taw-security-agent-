@@ -53,8 +53,10 @@ from app.models.network import (
     NetworkZone,
     SoftwareInventory,
 )
-from app.services import inventory
+from app.models.policies import SecurityEvaluation
 from app.services import evidence as evidence_service
+from app.services import inventory
+from app.services.evaluations import latest_evaluations
 
 router = APIRouter()
 Pages = Annotated[Paging, Depends()]
@@ -206,7 +208,7 @@ def update_zone(zone_id: UUID, body: ZoneUpdate, principal: CurrentPrincipal, db
 ReadAssets = Annotated[Principal, Depends(require_somewhere("assets:read"))]
 
 
-def _asset_query(
+def asset_query(
     principal: ReadAssets,
     settings: Config,
     q: Search = None,
@@ -215,7 +217,10 @@ def _asset_query(
     asset_type: AssetType | None = None,
     management_status: ManagementStatus | None = None,
     freshness: Freshness | None = None,
+    in_use: bool = False,
+    assessed: bool | None = None,
 ) -> Select[Any]:
+    """assessed: whether at least one current policy evaluation has a clear result."""
     query = (
         select(Asset, NetworkZone.name.label("zone_name"))
         .outerjoin(NetworkZone, NetworkZone.id == Asset.zone_id)
@@ -248,10 +253,19 @@ def _asset_query(
         query = query.where(Asset.last_seen_at < cutoff)
     elif freshness == "current":
         query = query.where(Asset.last_seen_at >= cutoff)
+    if in_use:
+        query = query.where(Asset.lifecycle_status.is_distinct_from("retired"))
+    if assessed is not None:
+        # The answer reveals something about evaluations, so it needs that permission too.
+        query = query.where(in_scope(principal, "evaluations:read", Asset.site_id))
+        clear = select(SecurityEvaluation.asset_id).where(
+            SecurityEvaluation.id.in_(latest_evaluations()), SecurityEvaluation.result.in_(("pass", "fail"))
+        )
+        query = query.where(Asset.id.in_(clear) if assessed else Asset.id.not_in(clear))
     return query
 
 
-AssetQuery = Annotated[Select[Any], Depends(_asset_query)]
+AssetQuery = Annotated[Select[Any], Depends(asset_query)]
 
 
 def _asset_out(asset: Asset, zone_name: str | None, settings: Settings) -> AssetOut:
@@ -383,17 +397,13 @@ def list_software(principal: ReadAssets, db: Db, paging: Pages, asset_id: UUID |
     return _page([SoftwareOut.model_validate(r) for r in rows], total, paging)
 
 
-@router.get("/endpoint-compliance", tags=["assets"])
-def list_compliance(
+def compliance_query(
     principal: Annotated[Principal, Depends(require_somewhere("compliance:read"))],
-    db: Db,
-    settings: Config,
-    paging: Pages,
     asset_id: UUID | None = None,
     site_id: UUID | None = None,
     compliance_status: Annotated[str | None, Query(max_length=30)] = None,
     q: Search = None,
-) -> Page[ComplianceOut]:
+) -> Select[Any]:
     """The latest report of each source for each asset. With asset_id, the whole history of that asset."""
     query = (
         select(AssetCompliance, Asset.display_name, Asset.site_id, Integration.name)
@@ -424,6 +434,13 @@ def list_compliance(
         query = query.where(AssetCompliance.compliance_status == compliance_status)
     if q:
         query = query.where(Asset.display_name.icontains(q, autoescape=True))
+    return query
+
+
+@router.get("/endpoint-compliance", tags=["assets"])
+def list_compliance(
+    query: Annotated[Select[Any], Depends(compliance_query)], db: Db, settings: Config, paging: Pages
+) -> Page[ComplianceOut]:
     rows, total = fetch_page(db, query, paging)
     now = datetime.now(UTC)
     items = [

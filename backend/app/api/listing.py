@@ -1,7 +1,5 @@
 """Site scoping, paging and CSV export, shared by all list endpoints."""
 
-import csv
-import io
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
@@ -13,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, authorize
 from app.core.errors import AppError, not_found
+from app.domain.csv_text import csv_text
 from app.models.findings import SecurityFinding
 from app.models.identity import Site
 from app.services import audit
@@ -98,19 +97,9 @@ def fetch_page(db: Session, query: Select[Any], paging: Paging) -> tuple[Sequenc
     return db.execute(query.limit(paging.limit).offset(paging.offset)).all(), total
 
 
-def _cell(value: Any) -> str:
-    text = "" if value is None else str(value)
-    # Spreadsheet programs would run such a value as a formula.
-    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
-
-
 def csv_response(filename: str, header: Sequence[str], rows: Iterable[Sequence[Any]]) -> Response:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(header)
-    writer.writerows([_cell(value) for value in row] for row in rows)
     return Response(
-        "\ufeff" + buffer.getvalue(),  # the mark makes Excel read UTF-8
+        csv_text([header, *rows]),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

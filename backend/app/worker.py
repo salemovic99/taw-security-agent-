@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.core.correlation import configure_logging
 from app.db.session import get_sessionmaker
 from app.models.identity import Site
-from app.services import ai, analysis, identity, integrations, knowledge, risk
+from app.services import ai, analysis, identity, integrations, knowledge, notifications, reports, risk
 from app.services.ai_model import AiError, get_language_model
 
 logger = logging.getLogger("taw.worker")
@@ -59,6 +59,16 @@ app.conf.update(
             "task": "risk.expire_exceptions",
             "schedule": 300,
             "options": {"expires": 300},
+        },
+        "deliver-notifications": {
+            "task": "notifications.deliver",
+            "schedule": 120,
+            "options": {"expires": 120},
+        },
+        "close-abandoned-reports": {
+            "task": "reports.close_abandoned",
+            "schedule": 600,
+            "options": {"expires": 600},
         },
     },
 )
@@ -119,6 +129,29 @@ def expire_exceptions() -> None:
         count = risk.expire_exceptions(db, datetime.now(UTC))
         db.commit()
     logger.info("Expired %d risk exceptions", count)
+
+
+@app.task(name="notifications.deliver", **RETRY)
+def deliver_notifications() -> None:
+    """Also reports integrations that stopped working."""
+    with get_sessionmaker()() as db:
+        count = notifications.deliver(db, datetime.now(UTC))
+        db.commit()
+    logger.info("Delivered %d notifications", count)
+
+
+@app.task(name="reports.generate", **RETRY)
+def generate_report(report_id: str) -> None:
+    with get_sessionmaker()() as db:
+        status = reports.generate(db, UUID(report_id), datetime.now(UTC))
+    logger.info("Report %s: %s", report_id, status or "nothing to do")
+
+
+@app.task(name="reports.close_abandoned", **RETRY)
+def close_abandoned_reports() -> None:
+    with get_sessionmaker()() as db:
+        count = reports.close_abandoned(db, datetime.now(UTC))
+    logger.info("Closed %d abandoned reports", count)
 
 
 @app.task(name="ai.run", soft_time_limit=900, time_limit=960)

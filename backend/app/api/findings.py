@@ -1,6 +1,6 @@
 """Findings, risk assessments, risk exceptions and remediation tasks."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -47,6 +47,7 @@ from app.api.security_schemas import (
     TaskUpdate,
 )
 from app.core.errors import AppError
+from app.domain.inventory import AssetType
 from app.domain.lifecycle import CLOSED, FINDING_CHANGES, TASK_CHANGES, UNFINISHED_TASKS
 from app.models.findings import (
     FindingComment,
@@ -113,7 +114,7 @@ def _base_query() -> Select[Any]:
     )
 
 
-def _finding_query(
+def finding_query(
     principal: ReadFindings,
     q: Search = None,
     site_id: UUID | None = None,
@@ -123,6 +124,7 @@ def _finding_query(
     status: FindingStatus | Literal["open"] | None = None,
     risk_level: RiskLevel | None = None,
     source_type: Literal["policy", "vulnerability"] | None = None,
+    asset_type: AssetType | None = None,
     overdue: bool = False,
 ) -> Select[Any]:
     query = _base_query().where(in_scope(principal, "findings:read", SecurityFinding.site_id))
@@ -136,6 +138,7 @@ def _finding_query(
         (SecurityFinding.severity, severity),
         (SecurityFinding.source_type, source_type),
         (_LATEST_RISK.c.risk_level, risk_level),
+        (Asset.asset_type, asset_type),
     ):
         if value is not None:
             query = query.where(column == value)
@@ -148,7 +151,7 @@ def _finding_query(
     return query
 
 
-FindingQuery = Annotated[Select[Any], Depends(_finding_query)]
+FindingQuery = Annotated[Select[Any], Depends(finding_query)]
 
 
 def _finding_out(
@@ -343,15 +346,14 @@ def _exception_out(exception: RiskException, finding: SecurityFinding, name: str
     )
 
 
-@router.get("/risk-exceptions", tags=["risk"])
-def list_exceptions(
+def exception_query(
     principal: Annotated[Principal, Depends(require_somewhere("risk_exceptions:read"))],
-    db: Db,
-    paging: Pages,
     finding_id: UUID | None = None,
     site_id: UUID | None = None,
     status: Literal["requested", "approved", "rejected", "expired", "revoked"] | None = None,
-) -> Page[ExceptionOut]:
+    ending_soon: bool = False,
+) -> Select[Any]:
+    """ending_soon: accepted risks that end within 30 days."""
     query = (
         select(RiskException, SecurityFinding, User.display_name)
         .join(SecurityFinding, SecurityFinding.id == RiskException.finding_id)
@@ -366,6 +368,16 @@ def list_exceptions(
     ):
         if value is not None:
             query = query.where(column == value)
+    if ending_soon:
+        limit = datetime.now(UTC) + timedelta(days=30)
+        query = query.where(RiskException.status == "approved", RiskException.expires_at <= limit)
+    return query
+
+
+@router.get("/risk-exceptions", tags=["risk"])
+def list_exceptions(
+    query: Annotated[Select[Any], Depends(exception_query)], db: Db, paging: Pages
+) -> Page[ExceptionOut]:
     rows, total = fetch_page(db, query, paging)
     return _page([_exception_out(*row) for row in rows], total, paging)
 
@@ -419,19 +431,18 @@ def _task_out(
     )
 
 
-@router.get("/remediation-tasks", tags=["remediation"])
-def list_tasks(
-    principal: Annotated[Principal, Depends(require_somewhere("remediation:read"))],
-    db: Db,
-    paging: Pages,
+ReadTasks = Annotated[Principal, Depends(require_somewhere("remediation:read"))]
+
+
+def task_query(
+    principal: ReadTasks,
     q: Search = None,
     finding_id: UUID | None = None,
     site_id: UUID | None = None,
     status: TaskStatus | None = None,
     mine: bool = False,
     overdue: bool = False,
-    sort: Literal["due_at", "title", "task_code"] = "due_at",
-) -> Page[TaskOut]:
+) -> Select[Any]:
     assigned = aliased(User)
     query = (
         select(RemediationTask, SecurityFinding, assigned.display_name)
@@ -454,6 +465,17 @@ def list_tasks(
         query = query.where(
             RemediationTask.due_at < datetime.now(UTC), RemediationTask.status.in_(UNFINISHED_TASKS)
         )
+    return query
+
+
+@router.get("/remediation-tasks", tags=["remediation"])
+def list_tasks(
+    query: Annotated[Select[Any], Depends(task_query)],
+    principal: ReadTasks,
+    db: Db,
+    paging: Pages,
+    sort: Literal["due_at", "title", "task_code"] = "due_at",
+) -> Page[TaskOut]:
     ordered = query.order_by(paging.sorted(getattr(RemediationTask, sort)), RemediationTask.id)
     rows, total = fetch_page(db, ordered, paging)
     return _page([_task_out(principal, *row) for row in rows], total, paging)

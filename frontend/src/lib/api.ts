@@ -375,6 +375,80 @@ export type KnowledgeDocument = {
   is_searchable: boolean;
 };
 
+export type Metric = { group: string; key: string; value: number; resource: string; params: Record<string, string> };
+export type SecurityEvent = {
+  id: string;
+  site_id: string;
+  asset_id: string | null;
+  title: string | null;
+  severity: string | null;
+  observed_at: string | null;
+};
+export type Dashboard = {
+  generated_at: string;
+  stale_after_hours: number;
+  metrics: Metric[];
+  recent_events: SecurityEvent[];
+};
+export type SearchGroup = {
+  kind: "asset" | "finding" | "remediation_task" | "vulnerability" | "policy" | "document";
+  total: number;
+  hits: { id: string; title: string; detail: string | null }[];
+};
+export type Notification = {
+  id: string;
+  site_id: string;
+  finding_id: string | null;
+  task_id: string | null;
+  notification_type: string;
+  title: string;
+  message: string | null;
+  is_read: boolean;
+  created_at: string;
+};
+export type NotificationSettings = {
+  site_id: string;
+  is_enabled: boolean;
+  minimum_severity: string;
+  events: Record<string, boolean>;
+};
+export type ReportType = { type: string; title: string; days: number; permissions: string[] };
+export type Report = {
+  id: string;
+  site_id: string;
+  report_type: string;
+  report_title: string;
+  period_start: string;
+  period_end: string;
+  status: "queued" | "running" | "completed" | "failed";
+  created_at: string;
+  requested_by_name: string | null;
+};
+export type AuditRecord = {
+  id: string;
+  site_id: string | null;
+  actor_name: string | null;
+  actor_id: string | null;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  result: string | null;
+  previous_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  source_ip: string | null;
+  correlation_id: string | null;
+  occurred_at: string;
+};
+export type Platform = {
+  environment: string;
+  sign_in: string;
+  session_idle_minutes: number;
+  session_absolute_hours: number;
+  stale_after_hours: number;
+  ai_model: string;
+  ai_embedding_model: string;
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -423,6 +497,9 @@ export async function api<T>(path: string, method = "GET", body?: unknown, signa
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
+
+/** Sent in this browser window so that the number in the header is updated. */
+export const NOTIFICATIONS_READ = "taw-notifications-read";
 
 type Result<T> = { path: string; version: number; data?: T; error?: Error };
 

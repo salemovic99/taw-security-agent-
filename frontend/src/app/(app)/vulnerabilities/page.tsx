@@ -15,7 +15,7 @@ const STATUSES = ["candidate", "confirmed", "rejected", "insufficient_evidence"]
 
 export default function VulnerabilitiesPage() {
   const { me, canInSite, siteName } = useSession();
-  const list = useList<Match>("/vulnerability-matches");
+  const list = useList<Match>("/vulnerability-matches", undefined, { fromUrl: true });
   const action = useAction(list.reload);
 
   const columns: ColumnDef<Match>[] = [
@@ -105,7 +105,7 @@ export default function VulnerabilitiesPage() {
         list={list}
         searchLabel="Search advisory or asset"
         filters={[
-          { name: "match_status", label: "Status", options: options(STATUSES) },
+          { name: "match_status", label: "Status", options: [{ value: "not_rejected", label: "All except rejected" }, ...options(STATUSES)] },
           { name: "severity", label: "Severity", options: options(SEVERITIES) },
           { name: "site_id", label: "Site", options: me.sites.map((site) => ({ value: site.id, label: site.name })) },
         ]}

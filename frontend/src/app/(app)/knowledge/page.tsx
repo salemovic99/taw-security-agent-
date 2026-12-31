@@ -16,7 +16,7 @@ const muted = "text-muted-foreground";
 
 export default function KnowledgePage() {
   const { canSomewhere, siteName } = useSession();
-  const list = useList<KnowledgeDocument>("/knowledge-documents", "title");
+  const list = useList<KnowledgeDocument>("/knowledge-documents", "title", { fromUrl: true });
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 

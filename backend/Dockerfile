@@ -1,6 +1,8 @@
 FROM python:3.13-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /srv
+# Fonts for PDF reports, with Latin and Arabic letters.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin taw
 # constraints.txt is optional: see "Freeze dependencies" in docs/installation.md
 COPY pyproject.toml constraints.txt* ./

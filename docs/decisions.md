@@ -10,7 +10,7 @@ The specification asks for conflicts and gaps to be reported, not silently resol
 | Q2 | Which language model and embedding model are approved? | Accepting Phase 4 | Proposal: `qwen2.5:7b` for answers and `bge-m3` for search. Both are settings in `.env`, and changing them needs no migration |
 | Q3 | Risk levels leave gaps: 84.50 is neither High (65–84) nor Critical (85–100). Proposal: Critical ≥ 85, High ≥ 65, Medium ≥ 40, otherwise Low. | Accepting Phase 3 | The proposal is used, because Phase 3 was started without an objection to it |
 | Q4 | Which finding status changes are allowed, and by which role? The specification lists statuses but no transitions. | Accepting Phase 3 | The proposal in `backend/app/domain/lifecycle.py`, shown below |
-| Q5 | How long must audit logs and each evidence type be kept? | Phase 5 | Audit logs are never deleted; evidence only after its own `retention_until` |
+| Q5 | How long must audit logs and each evidence type be kept? | Production | Audit logs are never deleted; evidence only after its own `retention_until` |
 | Q6 | n8n is in the technology stack but not in the list of Docker services. Is there an existing n8n server? | Live n8n adapter | Not included; assumed to be external |
 | Q7 | Should guest accounts of the Entra tenant be able to sign in? | Production | Controlled in Entra by requiring user assignment |
 | Q8 | Which system should be connected first, and which version is it? | The first live adapter | Only mock data |
@@ -20,6 +20,9 @@ The specification asks for conflicts and gaps to be reported, not silently resol
 | Q12 | How long may a risk exception last? | Accepting Phase 3 | At most 365 days |
 | Q13 | Who may read AI results? The roles have `ai:use` and `ai:review`, but no `ai:read`. | Accepting Phase 4 | People with `ai:use` who may also read every source of the result. Auditors cannot read AI results |
 | Q14 | How long are AI conversations kept? | Production | They are archived, never deleted |
+| Q15 | Should notifications also be sent by email or Teams? Which server or service may be used? | After Phase 5 | Only inside the application |
+| Q16 | Should the daily, weekly and monthly reports be created automatically? For which sites? | After Phase 5 | Reports are created only on request |
+| Q17 | How long are reports and notifications kept? | Production | They are never deleted |
 
 ## Proposal for Q4: status changes of findings
 
@@ -123,6 +126,12 @@ The 46 tables and all their columns exist as specified. These things were added.
 | The AI has no tools and does not choose its data | Text in a record cannot make it do anything | It cannot look up more on its own; people ask again |
 | The AI may only cite what it was given, and addresses, links, versions and codes in facts must occur in the cited source | Language models invent such details convincingly | Some correct answers are rejected too |
 | Rejected AI output is not stored, only the reason for the failure | Nobody should use it by mistake | Finding the cause needs another run |
+| Dashboard numbers use the queries of the lists behind them | A number and its list cannot differ | More database queries for each view of the overview |
+| A report is a stored snapshot in `reports.summary`; PDF and CSV are made from it when downloaded | Both formats always agree; no files to protect, back up or clean up | `storage_reference` stays empty, and `report_format` is always `pdf,csv` |
+| Reading a report needs the permission for every kind of record in it | A report must not bypass the roles | Management Viewers see the executive, remediation and risk acceptance reports |
+| Every report shows counts of assets, integrations and policy results | Coverage and data age are required in every report | Report readers see these totals even without access to the records |
+| Notifications come from a job that looks for events every two minutes | A repeated job cannot deliver twice, and no other module has to know about it | A delay of up to two minutes; events missed for more than two days are not reported |
+| The number of unread notifications is loaded with each page, not regularly | Regular requests would keep an unattended session alive | It can be out of date on a page that stays open |
 | AI analyses start only on request | Each one takes minutes of computing time | No automatic analysis of new findings |
 | Next.js 16 | Version 15 reached the end of its two-year support in October 2026 | `src/proxy.ts` replaces `middleware.ts` |
 | Devices are matched by source id, serial number, MAC address, then hostname; never by IP address | Addresses are reassigned | Unclear cases become separate assets, so duplicates are possible |

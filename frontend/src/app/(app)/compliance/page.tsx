@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/utils";
 
 export default function CompliancePage() {
   const { me, siteName } = useSession();
-  const list = useList<Compliance>("/endpoint-compliance");
+  const list = useList<Compliance>("/endpoint-compliance", undefined, { fromUrl: true });
   const columns: ColumnDef<Compliance>[] = [
     {
       id: "asset",

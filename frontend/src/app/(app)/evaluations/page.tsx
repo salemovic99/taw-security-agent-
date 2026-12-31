@@ -14,7 +14,7 @@ import { formatDate } from "@/lib/utils";
 
 export default function EvaluationsPage() {
   const { me, sitesWith, siteName } = useSession();
-  const list = useList<Evaluation>("/security-evaluations");
+  const list = useList<Evaluation>("/security-evaluations", undefined, { fromUrl: true });
   const [message, setMessage] = useState<string | null>(null);
   const action = useAction(() => setMessage("The evaluation was requested. Refresh the list in a moment."));
   const columns: ColumnDef<Evaluation>[] = [

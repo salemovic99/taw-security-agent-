@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/utils";
 
 export default function ExceptionsPage() {
   const { me, canInSite } = useSession();
-  const list = useList<RiskException>("/risk-exceptions");
+  const list = useList<RiskException>("/risk-exceptions", undefined, { fromUrl: true });
   const action = useAction(list.reload);
 
   function decide(item: RiskException, decision: "approved" | "rejected" | "revoked") {
@@ -78,6 +78,7 @@ export default function ExceptionsPage() {
             label: "Status",
             options: options(["requested", "approved", "rejected", "expired", "revoked"]),
           },
+          { name: "ending_soon", label: "End", options: [{ value: "true", label: "Within 30 days" }] },
           { name: "site_id", label: "Site", options: me.sites.map((site) => ({ value: site.id, label: site.name })) },
         ]}
       />

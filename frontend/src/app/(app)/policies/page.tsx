@@ -15,7 +15,7 @@ import { formatDate } from "@/lib/utils";
 
 export default function PoliciesPage() {
   const { canSomewhere, siteName } = useSession();
-  const list = useList<Policy>("/security-policies", "name");
+  const list = useList<Policy>("/security-policies", "name", { fromUrl: true });
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = list.data?.items.find((policy) => policy.id === selectedId);

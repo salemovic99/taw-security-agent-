@@ -1,11 +1,14 @@
 "use client";
 
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Button, Empty, ErrorMessage, Input, Loading, Select } from "@/components/ui";
 import { useApi, type Page } from "@/lib/api";
+import { label } from "@/lib/labels";
+import { formatDate } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
 
@@ -16,11 +19,17 @@ export type Filter = { name: string; label: string; options: Option[] };
 export function useList<T>(
   path: string,
   defaultSort?: string,
-  initial: { desc?: boolean; filters?: Record<string, string> } = {},
+  initial: { desc?: boolean; filters?: Record<string, string>; fromUrl?: boolean } = {},
 ) {
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Record<string, string>>(initial.filters ?? {});
+  // Links from the overview and the search carry their filters in the address. They replace the usual ones.
+  const address = useSearchParams();
+  const [linked] = useState(() => (initial.fromUrl && address.size > 0 ? Object.fromEntries(address) : null));
+  const [search, setSearch] = useState(linked?.q ?? "");
+  const [query, setQuery] = useState(linked?.q ?? "");
+  const [filters, setFilters] = useState<Record<string, string>>(() => {
+    if (!linked) return initial.filters ?? {};
+    return Object.fromEntries(Object.entries(linked).filter(([name]) => name !== "q"));
+  });
   const [sorting, setSorting] = useState<SortingState>(defaultSort ? [{ id: defaultSort, desc: initial.desc ?? false }] : []);
   const [offset, setOffset] = useState(0);
 
@@ -69,6 +78,10 @@ export function useList<T>(
 type List<T> = ReturnType<typeof useList<T>>;
 
 export function ListControls<T>({ list, filters, searchLabel }: { list: List<T>; filters: Filter[]; searchLabel?: string }) {
+  // A filter from a link that has no control of its own must still be visible and removable.
+  const others = Object.entries(list.filters).filter(
+    ([name, value]) => value && !filters.some((filter) => filter.name === name),
+  );
   return (
     <div className="mb-3 flex flex-wrap gap-2">
       {searchLabel && (
@@ -98,6 +111,14 @@ export function ListControls<T>({ list, filters, searchLabel }: { list: List<T>;
           ))}
         </Select>
       ))}
+      {others.map(([name, value]) => {
+        const text = `${label(name)}: ${/^\d{4}-\d\d-\d\dT/.test(value) ? formatDate(value) : label(value)}`;
+        return (
+          <Button key={name} variant="outline" aria-label={`Remove filter ${text}`} onClick={() => list.setFilter(name, "")}>
+            {text} <X aria-hidden />
+          </Button>
+        );
+      })}
     </div>
   );
 }

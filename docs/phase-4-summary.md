@@ -2,7 +2,9 @@
 
 ## Test results
 
-**None.** Nothing was built or run where the code was written. The first build is still to come.
+The backend tests ran once, on the owner's Mac: 276 of 277 passed, for Phases 1 to 4 together. The failure was a site report that
+did not state its limits. It has been fixed, but the tests have not been repeated. The page tests and the AI with a real
+model have not been reported yet.
 
 ## Completed
 

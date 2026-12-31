@@ -179,5 +179,7 @@ Do not use `alembic downgrade` in production: it deletes data.
 | "The model … is not installed in Ollama" | `docker compose run --rm ollama-download` |
 | "The AI service cannot be reached", or `ollama` restarts | Often too little memory: `docker compose logs ollama` |
 | "The AI answer did not pass the checks" | Try again. If it happens often, use a larger model |
+| A report stays "Queued" | `docker compose logs celery-worker`. After an hour it is marked as failed |
+| No notifications arrive | Check `celery-beat` and `celery-worker`, and the choices under **Settings** |
 | Microsoft reports a redirect URI mismatch | `PUBLIC_URL` and the registered URI differ |
 | An error shows a reference | Search for it in the backend log and in `audit_logs.correlation_id` |

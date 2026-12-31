@@ -1,15 +1,16 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { DataTable, useList } from "@/components/data-table";
 import { RecordForm, type Field } from "@/components/record-form";
 import { useSession } from "@/components/session";
 import { HealthBadge } from "@/components/status";
-import { Badge, Button, Empty, ErrorMessage, Loading, PageHeader } from "@/components/ui";
+import { Badge, Button, Empty, ErrorMessage, Loading, PageHeader, Select } from "@/components/ui";
 import { api, useApi, type Integration, type IntegrationType, type Run } from "@/lib/api";
-import { label } from "@/lib/labels";
+import { label, options } from "@/lib/labels";
 import { formatDate } from "@/lib/utils";
 
 const FIELDS: Field[] = [
@@ -39,8 +40,14 @@ const RUN_COLUMNS: ColumnDef<Run>[] = [
 ];
 
 export default function IntegrationsPage() {
-  const { canInSite, sitesWith, siteName } = useSession();
-  const integrations = useApi<Integration[]>("/integrations");
+  const { me, canInSite, sitesWith, siteName } = useSession();
+  const address = useSearchParams();
+  const [health, setHealth] = useState(address.get("health") ?? "");
+  const [siteId, setSiteId] = useState(address.get("site_id") ?? "");
+  const selection = new URLSearchParams();
+  if (health) selection.set("health", health);
+  if (siteId) selection.set("site_id", siteId);
+  const integrations = useApi<Integration[]>(`/integrations?${selection}`);
   const types = useApi<IntegrationType[]>("/integration-types");
   const runs = useList<Run>("/integration-runs");
   const [editing, setEditing] = useState<Integration | "new" | null>(null);
@@ -75,11 +82,37 @@ export default function IntegrationsPage() {
         title="Integrations"
         description="Read-only connections to other systems. This version only has mock data."
       />
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {editable.length > 0 && <Button onClick={() => setEditing("new")}>Add integration</Button>}
         <Button variant="outline" onClick={reload}>
           Refresh
         </Button>
+        <Select
+          aria-label="Filter by state"
+          className="w-auto"
+          value={health}
+          onChange={(event) => setHealth(event.target.value)}
+        >
+          <option value="">State: any</option>
+          {options(["healthy", "partial", "stale", "failing", "pending", "disabled"]).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label="Filter by site"
+          className="w-auto"
+          value={siteId}
+          onChange={(event) => setSiteId(event.target.value)}
+        >
+          <option value="">Site: any</option>
+          {me.sites.map((site) => (
+            <option key={site.id} value={site.id}>
+              {site.name}
+            </option>
+          ))}
+        </Select>
       </div>
       {editing && (
         <RecordForm
@@ -118,7 +151,7 @@ export default function IntegrationsPage() {
       {failure && <ErrorMessage error={failure} />}
       {integrations.error && <ErrorMessage error={integrations.error} onRetry={reload} />}
       {!integrations.data && !integrations.error && <Loading />}
-      {integrations.data?.length === 0 && <Empty>No integrations.</Empty>}
+      {integrations.data?.length === 0 && <Empty>No integrations match these filters.</Empty>}
 
       <ul className="grid gap-3 lg:grid-cols-2">
         {integrations.data?.map((item) => (

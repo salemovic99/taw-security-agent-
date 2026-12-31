@@ -79,6 +79,15 @@ by describing a problem as harmless. For this reason the AI changes nothing, and
 
 The checks compare details, not meaning. A sentence can cite the right source and still misunderstand it.
 
+## Reports, notifications and audit log
+
+- A report can be read only with the permission for each kind of record in it. The permissions of the requester are checked
+  again when the report is created. Each download is recorded.
+- After losing a permission, people no longer see notifications that depend on it.
+- Audit records without a site, such as sign-ins, are visible only with an organization-wide permission.
+- CSV files cannot run formulas. This also applies to reports and the audit log.
+- `notifications:manage` has no effect yet. It is reserved for channels such as email.
+
 ## Later phases
 
 - **Live integrations:** read-only accounts, explicit approval, and an outbound network limited to the source systems.
