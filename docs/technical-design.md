@@ -19,17 +19,19 @@ flowchart LR
     migrate[migrate<br/>one-off]
   end
   subgraph ai network, no internet
-    ollama[ollama<br/>Phase 4]
+    aiworker[ai-worker<br/>LangGraph]
+    ollama[ollama]
   end
   backend --> postgres & redis
   beat --> redis --> worker --> postgres
   migrate --> postgres
   backend -->|sign-in| entra([Microsoft Entra ID])
   worker -.->|live adapters, read-only| sources([UniFi, Zabbix, Intune, Defender])
-  worker -.->|Phase 4| ollama
+  redis --> aiworker --> postgres
+  aiworker --> ollama
 ```
 
-Dotted lines do not exist yet. The mock adapters contact nothing. Live adapters will need a network with controlled
+The AI worker is connected to both the data network and the AI network. Dotted lines do not exist yet. The mock adapters contact nothing. Live adapters will need a network with controlled
 outbound access for the worker.
 
 ## Backend layers
@@ -40,7 +42,7 @@ outbound access for the worker.
 | Application services: use cases, transactions, audit | `app/services` | domain, models |
 | Domain: rules without input or output | `app/domain` | nothing |
 | Persistence | `app/models`, `app/db` | nothing |
-| Infrastructure adapters | `app/services/oidc.py`, `sessions.py`, `app/integrations` | core, domain |
+| Infrastructure adapters | `app/services/oidc.py`, `sessions.py`, `ai_model.py`, `app/integrations` | core, domain |
 | Entry points | `main.py`, `worker.py`, `cli.py` | all |
 
 ## Module boundaries
@@ -150,6 +152,45 @@ Every two minutes, and on request, one job for each active site takes the same l
 A finding is identified by its asset and policy, or by its asset, advisory and product. A repeated detection therefore
 updates the same finding. The counter rises only when the source has observed the problem again. Another job ends
 expired risk exceptions every five minutes.
+
+## API in Phase 4
+
+| Path | Methods | Permission |
+|---|---|---|
+| `/ai/analyses` | GET list; POST starts one (202) | `ai:use`, and `findings:read` for a finding |
+| `/ai/analyses/{id}` | GET | `ai:use`, and the permission for every source |
+| `/ai/analyses/{id}/review` | POST | `ai:review` |
+| `/ai/runs` | GET | Own runs: `ai:use`; runs of others: `ai:review` |
+| `/ai/conversations`, `/ai/conversations/{id}` | GET list, POST; PATCH one | `ai:use`; only the owner |
+| `/ai/messages` | GET with `conversation_id`; POST (202) | `ai:use`; only the owner |
+| `/knowledge-documents`, `/knowledge-documents/{id}` | GET | `knowledge:read`; drafts and confidential documents: `:manage` or `:approve` |
+| `/knowledge-documents` | POST | `knowledge:manage` |
+| `/knowledge-documents/{id}/decision`, `/knowledge-documents/{id}/retire` | POST | `knowledge:approve` |
+
+## AI workflow
+
+The API stores a request and answers at once. The AI worker then runs a fixed LangGraph graph (`services/ai_workflow.py`):
+
+| Step of the specification | Node |
+|---|---|
+| 1 Receive the request | `receive_request` |
+| 2 Validate permissions and scope | `validate_scope`; repeated in `store_history` |
+| 3 Retrieve evidence | `retrieve_evidence`: database queries limited by the user's permissions, and document search |
+| 4 Assess completeness | `assess_completeness`: size limit, missing and old information |
+| 5 Generate the analysis | `generate_analysis` |
+| 6 Validate the output | `validate_output` |
+| 7 Risk explanations and recommendations | `generate_recommendations`, `validate_recommendations` |
+| 8 Store history and citations | `store_history` |
+| 9 Present for review | `present_for_review` |
+
+The model answers in a fixed JSON structure. A rejected answer is corrected once; then the run fails. A run has at most
+16 steps and 15 minutes, and a user has at most 3 unfinished runs. Runs whose worker stopped are closed automatically.
+
+| Module | Subject |
+|---|---|
+| Security analysis, risk analysis, remediation advisor | One finding |
+| Network policy, vulnerability analysis, reporting | One site |
+| Assistant | One question in a conversation about one site |
 
 ## Frontend
 

@@ -61,12 +61,27 @@ when `APP_ENV=production`, which is the default, and production sign-in ignores 
 - Policies contain data only: no scripts, commands or regular expressions.
 - Risk is calculated with a fixed formula and a stored version of the weights. No AI is involved.
 
+## AI
+
+| Threat | Control |
+|---|---|
+| Data leaves the company | The model runs in Ollama on a network without internet. LangSmith tracing is switched off. Only the separate download service has internet access, and it is not connected to any data |
+| Instructions hidden in records or documents (prompt injection) | The model has no tools and cannot choose data. Records are passed as JSON and declared as data. Records that seem to address the AI are reported to the reader |
+| Data of another site or without permission | Queries are limited by the permissions of the person who asked. These are read again before the result is stored. Document search applies them inside the query |
+| Results reveal more than the reader may see | A reader needs the permission for every source of an analysis. Conversations are private |
+| Invented facts | Facts must cite supplied sources. Addresses, links, versions, scores and codes must occur in the cited source. Otherwise the result is discarded |
+| False certainty | Missing and old information is determined by the platform and always shown. It also limits the stated confidence |
+| Overload | One run at a time, limits for size, steps, time and open requests |
+| Unsuitable documents | Known secrets are removed, and a second person must approve each document |
+
+No defense against prompt injection is complete. A manipulated record can still make an answer misleading, for example
+by describing a problem as harmless. For this reason the AI changes nothing, and people review its results.
+
+The checks compare details, not meaning. A sentence can cite the right source and still misunderstand it.
+
 ## Later phases
 
 - **Live integrations:** read-only accounts, explicit approval, and an outbound network limited to the source systems.
-- **AI (Phase 4):** collected data and documents are treated as untrusted text. The model gets no tools that change
-  anything, retrieval is filtered by permission before the search, output is validated against a schema, citations
-  must refer to evidence that was supplied, and people review the results.
 
 ## Known limits
 

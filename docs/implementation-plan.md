@@ -37,7 +37,9 @@ Policies, evaluations, vulnerabilities, findings, risk scoring and remediation.
 - [ ] A finding needs new evidence and an authorized person to be resolved. A silent connector never resolves it.
 - [ ] Repeated detections update one finding.
 
-## Phase 4: AI intelligence
+## Phase 4: AI intelligence (written, not yet verified)
+
+The owner asked to start Phase 4 after opening the application, before the points above were checked. They remain open.
 
 Ollama, LangChain, LangGraph, knowledge base and the seven AI modules.
 

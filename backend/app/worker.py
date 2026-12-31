@@ -2,9 +2,11 @@
 
 import logging
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from celery import Celery, Task
+from celery.signals import worker_ready
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
@@ -12,7 +14,8 @@ from app.core.config import get_settings
 from app.core.correlation import configure_logging
 from app.db.session import get_sessionmaker
 from app.models.identity import Site
-from app.services import analysis, identity, integrations, risk
+from app.services import ai, analysis, identity, integrations, knowledge, risk
+from app.services.ai_model import AiError, get_language_model
 
 logger = logging.getLogger("taw.worker")
 configure_logging()
@@ -29,6 +32,8 @@ app.conf.update(
     task_time_limit=300,
     timezone="UTC",
     broker_connection_retry_on_startup=True,
+    # AI runs take minutes. In their own queue they cannot delay synchronization and analysis.
+    task_routes={"ai.run": {"queue": "ai"}, "knowledge.embed": {"queue": "ai"}},
     beat_schedule={
         "expire-role-assignments": {
             "task": "identity.expire_role_assignments",
@@ -45,6 +50,11 @@ app.conf.update(
             "schedule": 120,
             "options": {"expires": 120},
         },
+        "close-abandoned-ai-runs": {
+            "task": "ai.close_abandoned",
+            "schedule": 300,
+            "options": {"expires": 300},
+        },
         "expire-risk-exceptions": {
             "task": "risk.expire_exceptions",
             "schedule": 300,
@@ -53,6 +63,8 @@ app.conf.update(
     },
 )
 
+# A request that waited longer is not carried out any more.
+AI_QUEUE_SECONDS = 3600
 RETRY = {"autoretry_for": (OperationalError,), "retry_backoff": True, "max_retries": 3}
 
 
@@ -107,3 +119,36 @@ def expire_exceptions() -> None:
         count = risk.expire_exceptions(db, datetime.now(UTC))
         db.commit()
     logger.info("Expired %d risk exceptions", count)
+
+
+@app.task(name="ai.run", soft_time_limit=900, time_limit=960)
+def run_ai(run_id: str) -> None:
+    """Not repeated automatically: the user sees the error and decides."""
+    with get_sessionmaker()() as db:
+        status = ai.execute(db, UUID(run_id), get_language_model(), get_settings())
+    logger.info("AI run %s: %s", run_id, status or "nothing to do")
+
+
+@app.task(name="ai.close_abandoned", **RETRY)
+def close_abandoned_ai_runs() -> None:
+    with get_sessionmaker()() as db:
+        count = ai.close_abandoned(db, datetime.now(UTC))
+    logger.info("Closed %d abandoned AI runs", count)
+
+
+@app.task(name="knowledge.embed", soft_time_limit=900, time_limit=960)
+def embed_documents() -> None:
+    with get_sessionmaker()() as db:
+        try:
+            count = knowledge.embed_pending(db, get_language_model(), get_settings().ai_embedding_model)
+        except AiError as exc:
+            logger.warning("Documents were not prepared for search: %s", exc)
+            return
+    logger.info("Prepared %d document parts for search", count)
+
+
+@worker_ready.connect
+def prepare_documents(sender: Any, **_: Any) -> None:
+    """When the AI worker starts: documents approved in the meantime, or a new embedding model."""
+    if "ai" in sender.app.amqp.queues.consume_from:
+        embed_documents.apply_async(expires=AI_QUEUE_SECONDS)

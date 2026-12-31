@@ -6,7 +6,7 @@ from typing import Literal, Self
 from urllib.parse import quote
 from uuid import UUID
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -45,6 +45,13 @@ class Settings(BaseSettings):
 
     # A device or compliance state not confirmed for this long is shown as stale.
     stale_after_hours: int = 72
+
+    # Local AI service. Only the AI worker connects to it.
+    ollama_url: str = "http://ollama:11434"
+    ai_model: str = "qwen2.5:7b"
+    ai_embedding_model: str = "bge-m3"
+    ai_context_tokens: int = Field(default=8192, ge=8192)
+    ai_request_seconds: int = Field(default=300, ge=10)
 
     @field_validator("public_url")
     @classmethod

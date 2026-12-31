@@ -6,6 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { RiskPanel } from "@/app/(app)/findings/[id]/risk-panel";
 import { TaskPanel } from "@/app/(app)/findings/[id]/task-panel";
+import { AnalysisPanel } from "@/components/ai-analysis";
 import { useSession } from "@/components/session";
 import { LevelBadge } from "@/components/status";
 import { Badge, Button, Card, ErrorMessage, Input, Loading, PageHeader, Select } from "@/components/ui";
@@ -93,6 +94,16 @@ export default function FindingPage() {
         <StatusForm key={finding.status} finding={finding} onChanged={reload} />
         {may("risk:read") && <RiskPanel finding={finding} onChanged={reload} />}
         {may("remediation:read") && <TaskPanel finding={finding} onChanged={reload} />}
+
+        {may("ai:use") && (
+          <AnalysisPanel
+            title="AI analysis"
+            siteId={finding.site_id}
+            findingId={finding.id}
+            agents={["security_analysis", "risk_analysis", "remediation_advisor"]}
+            className="lg:col-span-2"
+          />
+        )}
 
         <Card aria-label="Evidence">
           <h2 className="mb-2 font-medium">Evidence</h2>

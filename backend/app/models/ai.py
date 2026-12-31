@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import (
@@ -115,6 +115,7 @@ class AiMessage(Identified, Created, Base):
 
 class KnowledgeDocument(Identified, Timestamps, Base):
     __tablename__ = "knowledge_documents"
+    __table_args__ = (CheckConstraint("approved_by <> created_by", name="separate_approver"),)
 
     organization_id: Mapped[uuid.UUID] = fk("organizations")
     site_id: Mapped[uuid.UUID | None] = fk("sites")
@@ -125,6 +126,7 @@ class KnowledgeDocument(Identified, Timestamps, Base):
     classification: Mapped[str30 | None]
     version: Mapped[str50 | None]
     status: Mapped[str30 | None]
+    created_by: Mapped[uuid.UUID | None] = actor()
     approved_by: Mapped[uuid.UUID | None] = actor()
 
 
@@ -135,7 +137,8 @@ class KnowledgeChunk(Identified, Created, Base):
     document_id: Mapped[uuid.UUID] = fk("knowledge_documents", index=False)
     chunk_index: Mapped[int]
     content: Mapped[str]
-    # Dimensions and the ANN index are added once the embedding model is approved (Phase 4).
+    # No fixed dimensions and no approximate index: the model is configurable, and an exact search is
+    # fast enough for some thousand parts and never loses results to the permission filter.
     embedding: Mapped[Any | None] = mapped_column(Vector())
     embedding_model: Mapped[str150 | None]
     metadata_: Mapped[Json | None] = mapped_column("metadata")

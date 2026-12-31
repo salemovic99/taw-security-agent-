@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BookOpen,
   Bug,
   Building2,
   ChevronRight,
@@ -18,6 +19,7 @@ import {
   ScrollText,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Sun,
   UserRound,
   Users,
@@ -47,6 +49,8 @@ const NAVIGATION = [
   { href: "/risk", label: "Risk management", icon: Gauge, permission: "risk:read" },
   { href: "/exceptions", label: "Risk exceptions", icon: FileClock, permission: "risk_exceptions:read" },
   { href: "/remediation", label: "Remediation tasks", icon: Wrench, permission: "remediation:read" },
+  { href: "/analyst", label: "AI security analyst", icon: Sparkles, permission: "ai:use" },
+  { href: "/knowledge", label: "Knowledge base", icon: BookOpen, permission: "knowledge:read" },
   { href: "/integrations", label: "Integrations", icon: Plug, permission: "integrations:read" },
   { href: "/sites", label: "Sites", icon: Building2, permission: "sites:read" },
   { href: "/users", label: "Users", icon: Users, permission: "users:read" },

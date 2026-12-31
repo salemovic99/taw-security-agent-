@@ -18,6 +18,12 @@ x-backend-environment: &backend-environment
   SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
   SESSION_ABSOLUTE_HOURS: ${SESSION_ABSOLUTE_HOURS:-8}
   STALE_AFTER_HOURS: ${STALE_AFTER_HOURS:-72}
+  AI_MODEL: ${AI_MODEL:-qwen2.5:7b}
+  AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
+  AI_REQUEST_SECONDS: ${AI_REQUEST_SECONDS:-300}
+  # LangChain can send traces to an external service. Never do that.
+  LANGSMITH_TRACING: "false"
+  LANGCHAIN_TRACING_V2: "false"
 
 x-backend-image: &backend-image
   image: taw-guardian/backend:${TAW_VERSION:-local}
@@ -167,11 +173,54 @@ services:
       frontend: { condition: service_healthy }
     <<: *hardening
 
-  # Not used before Phase 4. Start it with: docker compose --profile ai up -d
-  # It has no internet access; docs/installation.md explains how to load a model.
+  # The AI services start only with the profile "ai" (COMPOSE_PROFILES=ai in .env).
+  # This worker is the only service that can reach Ollama. Neither has internet access.
+  ai-worker:
+    <<: [*backend-image, *hardening]
+    # One run at a time: a second one would only make both slower.
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=INFO", "--concurrency=1", "-Q", "ai"]
+    profiles: [ai]
+    environment: *backend-environment
+    secrets: [db_password, redis_password]
+    networks: [data, ai]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      ollama: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME --timeout 10"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+  # Downloads the models once: docker compose run --rm ollama-download
+  # The only AI service with internet access. It sees no data of the platform.
+  ollama-download:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.12.6}
+    profiles: [ai-setup]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama serve >/tmp/ollama.log 2>&1 &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        ollama pull "$$AI_MODEL" && ollama pull "$$AI_EMBEDDING_MODEL" && ollama list
+    environment:
+      AI_MODEL: ${AI_MODEL:-qwen2.5:7b}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
+    volumes: [ollama-data:/root/.ollama]
+    networks: [download]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
   ollama:
     image: ${OLLAMA_IMAGE:-ollama/ollama:0.12.6}
     profiles: [ai]
+    environment:
+      # Two models at once (answers and search) would need more memory than most machines have.
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
     volumes: [ollama-data:/root/.ollama]
     networks: [ai]
     healthcheck:
@@ -189,6 +238,7 @@ networks:
     internal: true
   ai:
     internal: true
+  download:
 
 volumes:
   postgres-data:

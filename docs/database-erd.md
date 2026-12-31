@@ -188,7 +188,8 @@ erDiagram
 | evidence | submitted_by |
 | security_policies | owner_id |
 | policy_versions | created_by, approved_by |
-| zone_communication_policies, risk_scoring_versions, knowledge_documents | approved_by |
+| zone_communication_policies, risk_scoring_versions | approved_by |
+| knowledge_documents | created_by, approved_by |
 | vulnerability_matches, risk_assessments, ai_analyses | reviewed_by |
 | finding_history, remediation_task_history, ai_runs | actor_id |
 | finding_comments | user_id |

@@ -25,6 +25,10 @@ services:
     <<: *logging
     mem_limit: 1g
     cpus: 1
+  ai-worker:
+    <<: *logging
+    mem_limit: 1g
+    cpus: 1
   celery-beat:
     <<: *logging
     mem_limit: 256m

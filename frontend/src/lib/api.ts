@@ -296,6 +296,85 @@ export type Compliance = {
   freshness: Freshness;
 };
 
+export type Statement = { text: string; sources: string[] };
+export type SourceReference = {
+  label: string;
+  kind: string;
+  title: string;
+  record_id: string | null;
+  evidence_id: string | null;
+  observed_at: string | null;
+};
+export type AiRun = {
+  id: string;
+  site_id: string;
+  finding_id: string | null;
+  agent_type: string;
+  status: "queued" | "running" | "completed" | "failed";
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  actor_name: string | null;
+  analysis_id: string | null;
+};
+export type Analysis = {
+  id: string;
+  finding_id: string | null;
+  summary: string | null;
+  confidence: string | null;
+  review_status: string | null;
+  created_at: string;
+  agent_type: string;
+  site_id: string;
+  requested_by_name: string | null;
+};
+export type AnalysisDetail = Analysis & {
+  summary_sources: string[];
+  observed_facts: Statement[] | null;
+  inconsistencies: Statement[];
+  business_impact: string | null;
+  recommendations: { action: string; reason: string; priority: string; approval: string; verification: string }[] | null;
+  unknowns: string[] | null;
+  sources: SourceReference[];
+  suspicious_sources: string[];
+  model_name: string | null;
+  reviewed_by_name: string | null;
+};
+export type Conversation = {
+  id: string;
+  site_id: string;
+  title: string | null;
+  status: string;
+  updated_at: string;
+};
+export type Message = {
+  id: string;
+  message_role: "user" | "assistant";
+  content: string | null;
+  created_at: string;
+  run_status: AiRun["status"] | null;
+  run_error: string | null;
+  statements: Statement[];
+  recommendations: string[];
+  unknowns: string[];
+  confidence: string | null;
+  suspicious_sources: string[];
+  sources: SourceReference[];
+};
+export type KnowledgeDocument = {
+  id: string;
+  site_id: string | null;
+  title: string;
+  document_type: string;
+  classification: string;
+  version: string | null;
+  status: string;
+  source_reference: string | null;
+  created_by: string | null;
+  updated_at: string;
+  is_searchable: boolean;
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -346,6 +425,15 @@ export async function api<T>(path: string, method = "GET", body?: unknown, signa
 }
 
 type Result<T> = { path: string; version: number; data?: T; error?: Error };
+
+/** Repeats something every few seconds while it is needed, for example until a job is finished. */
+export function usePolling(active: boolean, callback: () => void) {
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(callback, 4000);
+    return () => clearInterval(timer);
+  }, [active, callback]);
+}
 
 /** Loads a path. While reloading, the previous data for the same path stays visible. */
 export function useApi<T>(path: string) {

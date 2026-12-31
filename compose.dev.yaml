@@ -25,6 +25,10 @@ services:
     environment: *dev-environment
     volumes: [./backend/app:/srv/app:ro]
 
+  ai-worker:
+    environment: *dev-environment
+    volumes: [./backend/app:/srv/app:ro]
+
   celery-beat:
     environment: *dev-environment
 

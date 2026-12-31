@@ -15,11 +15,12 @@ from app.core.errors import AppError
 from app.db.session import get_sessionmaker
 from app.domain.permissions import ADMINISTRATOR, DEFAULT_ROLES
 from app.integrations.registry import ADAPTERS
+from app.models.ai import KnowledgeDocument
 from app.models.identity import Organization, Role, RoleAssignment, Site, User
 from app.models.integrations import Integration
 from app.models.network import NetworkZone
 from app.models.policies import PolicyVersion, SecurityPolicy
-from app.services import audit, identity
+from app.services import audit, identity, knowledge
 
 
 def init_org(db: Session, name: str, site_code: str, site_name: str) -> Organization:
@@ -93,6 +94,7 @@ def seed_dev(db: Session) -> None:
             db.add(RoleAssignment(user_id=user.id, role_id=role.id, site_id=None if wide else hq.id))
     _seed_network(db, hq)
     _seed_policies(db, organization)
+    _seed_knowledge(db, organization, hq)
 
 
 def _seed_network(db: Session, site: Site) -> None:
@@ -192,6 +194,50 @@ def _seed_policies(db: Session, organization: Organization) -> None:
             )
         )
     db.flush()
+
+
+def _seed_knowledge(db: Session, organization: Organization, site: Site) -> None:
+    """Invented documents, approved without the second person that real ones need."""
+    if db.scalar(select(KnowledgeDocument.id).where(KnowledgeDocument.organization_id == organization.id).limit(1)):
+        return
+    documents = [
+        (
+            None,
+            "Switch management standard (synthetic)",
+            "policy",
+            "Switches are managed only through SSH version 2 or HTTPS. Telnet is not permitted, because it sends "
+            "passwords without encryption.\n\nManagement access is possible only from the management zone.\n\n"
+            "Before Telnet is disabled, check that SSH works. The IT Manager approves the change. Afterwards, import "
+            "the configuration again to show that the setting is gone.",
+        ),
+        (
+            None,
+            "Endpoint encryption guideline (synthetic)",
+            "guideline",
+            "Every laptop and desktop computer needs full disk encryption.\n\nIf encryption is off, back up the data, "
+            "enable encryption, and store the recovery key in the approved system. A device that cannot be encrypted "
+            "within 14 days needs a risk exception.",
+        ),
+        (
+            site.id,
+            "Maintenance windows at headquarters (synthetic)",
+            "procedure",
+            "Network changes at headquarters take place on Tuesdays between 22:00 and 24:00. Urgent security changes "
+            "need the approval of the IT Manager and may happen at any time.",
+        ),
+    ]
+    for site_id, title, kind, text in documents:
+        knowledge.add(
+            db,
+            organization.id,
+            text,
+            site_id=site_id,
+            title=title,
+            document_type=kind,
+            classification="internal",
+            version="1.0",
+            status="approved",
+        )
 
 
 def export_openapi() -> None:

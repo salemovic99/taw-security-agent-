@@ -7,7 +7,7 @@ The specification asks for conflicts and gaps to be reported, not silently resol
 | # | Question | Needed for | What the code does until then |
 |---|---|---|---|
 | Q1 | The Master PRD was not supplied. Does it add or change anything? | Accepting Phase 1 | The development prompt is the only source |
-| Q2 | Which embedding model is approved? | Phase 4 | `knowledge_chunks.embedding` has no fixed dimensions and no vector index |
+| Q2 | Which language model and embedding model are approved? | Accepting Phase 4 | Proposal: `qwen2.5:7b` for answers and `bge-m3` for search. Both are settings in `.env`, and changing them needs no migration |
 | Q3 | Risk levels leave gaps: 84.50 is neither High (65–84) nor Critical (85–100). Proposal: Critical ≥ 85, High ≥ 65, Medium ≥ 40, otherwise Low. | Accepting Phase 3 | The proposal is used, because Phase 3 was started without an objection to it |
 | Q4 | Which finding status changes are allowed, and by which role? The specification lists statuses but no transitions. | Accepting Phase 3 | The proposal in `backend/app/domain/lifecycle.py`, shown below |
 | Q5 | How long must audit logs and each evidence type be kept? | Phase 5 | Audit logs are never deleted; evidence only after its own `retention_until` |
@@ -18,6 +18,8 @@ The specification asks for conflicts and gaps to be reported, not silently resol
 | Q10 | Which Microsoft licences are available? Intune and Defender may need separate ones for API access. | Live adapters | Only mock data |
 | Q11 | How is each risk factor derived? The specification gives weights, but not how to obtain the values. | Accepting Phase 3 | The proposal below |
 | Q12 | How long may a risk exception last? | Accepting Phase 3 | At most 365 days |
+| Q13 | Who may read AI results? The roles have `ai:use` and `ai:review`, but no `ai:read`. | Accepting Phase 4 | People with `ai:use` who may also read every source of the result. Auditors cannot read AI results |
+| Q14 | How long are AI conversations kept? | Production | They are archived, never deleted |
 
 ## Proposal for Q4: status changes of findings
 
@@ -55,6 +57,19 @@ The score is the weighted average of the known factors. If one is unknown, the s
 least 40 (Medium). Analysts can enter the last three factors or adjust the score, with a justification. An adjusted
 score is dropped when the calculated score changes.
 
+## Proposal for Q2: models
+
+| Purpose | Model | Reason |
+|---|---|---|
+| Analyses and answers | `qwen2.5:7b` | Apache 2.0 licence, supports Arabic and English, 4.7 GB |
+| Search in documents | `bge-m3` | Multilingual, 1.2 GB |
+
+The licence of `bge-m3` is not stated on its Ollama page. Check it on the publisher's page before production use. The 3b
+and 72b versions of `qwen2.5` have a different, more restrictive licence.
+
+The specification asks for vector dimensions that fit the approved model. The column accepts any number until the model
+is approved. Search compares every permitted part exactly, so no approximate index is needed for some thousand parts.
+
 ## Schema: additions to the specification
 
 The 46 tables and all their columns exist as specified. These things were added.
@@ -64,6 +79,7 @@ The 46 tables and all their columns exist as specified. These things were added.
 | `updated_at` on `roles`, `asset_interfaces`, `security_policies`, `remediation_tasks`, `risk_exceptions`, `ai_models`, `knowledge_documents` | Section 5.1 requires it for editable entities, but the table definitions omit it |
 | `UNIQUE (site_id, id)` on `network_zones` and `assets` | Target for the composite foreign keys that enforce site isolation |
 | One active assignment per user, role and site | Prevents duplicate grants |
+| `knowledge_documents.created_by` (migration 0003), and `approved_by <> created_by` | Nobody approves their own document |
 | Unique keys for policy codes, configuration versions, scoring versions, events, notifications, evidence links and knowledge chunks | Required for idempotent background jobs |
 | CHECK constraints for scores, severities, statuses, evaluation results, periods and VLAN IDs | Rejects invalid data whatever its source |
 | `approved_by <> requested_by` on `risk_exceptions` | Separation of duties |
@@ -102,7 +118,12 @@ The 46 tables and all their columns exist as specified. These things were added.
 | Separate database accounts for owner and application | The application cannot disable audit triggers | An extra one-off `migrate` service, in addition to the eight specified |
 | Initial migration in SQL, independent of the models | Later model changes cannot alter a released migration | Two definitions, compared by a test |
 | Synchronous SQLAlchemy | Same code in API and Celery; simple transactions | Requests use threads, which suits an internal tool |
-| Ollama is in an optional Compose profile | Nothing uses it before Phase 4 | Start it with `--profile ai` |
+| The AI services are in an optional Compose profile | The platform works without them | Set `COMPOSE_PROFILES=ai` |
+| A separate AI worker, in addition to the eight specified services | Answers take minutes and must not delay synchronization; only this worker can reach Ollama | One more container; one run at a time |
+| The AI has no tools and does not choose its data | Text in a record cannot make it do anything | It cannot look up more on its own; people ask again |
+| The AI may only cite what it was given, and addresses, links, versions and codes in facts must occur in the cited source | Language models invent such details convincingly | Some correct answers are rejected too |
+| Rejected AI output is not stored, only the reason for the failure | Nobody should use it by mistake | Finding the cause needs another run |
+| AI analyses start only on request | Each one takes minutes of computing time | No automatic analysis of new findings |
 | Next.js 16 | Version 15 reached the end of its two-year support in October 2026 | `src/proxy.ts` replaces `middleware.ts` |
 | Devices are matched by source id, serial number, MAC address, then hostname; never by IP address | Addresses are reassigned | Unclear cases become separate assets, so duplicates are possible |
 | Newer observations replace technical details; older ones only fill gaps | Sources report at different times | The source with the latest observation wins |
